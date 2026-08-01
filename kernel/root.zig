@@ -1,6 +1,9 @@
 const std = @import("std");
 
-pub const panic = std.debug.no_panic;
+pub const panic = std.debug.FullPanic(debug.panicFn);
+pub const std_options: std.Options = .{
+    .logFn = debug.logFn,
+};
 
 pub const arch: enum{riscv} = switch (@import("builtin").cpu.arch) {
     .riscv64 => .riscv,
@@ -8,6 +11,7 @@ pub const arch: enum{riscv} = switch (@import("builtin").cpu.arch) {
 };
 pub const riscv = @import("riscv/root.zig");
 pub const mem = @import("mem/root.zig");
+pub const debug = @import("debug.zig");
 
 
 comptime {

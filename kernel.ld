@@ -47,6 +47,7 @@ SECTIONS
       *(COMMON)
   }: data
   PROVIDE(bss_end = .);
+  PROVIDE(kernel_end = .);
 
    
   /DISCARD/ : {

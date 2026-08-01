@@ -5,6 +5,9 @@ pub const huge_page_size = paging.huge_page_size;
 
 pub const kernel_start_abs = 0xffffffffc0000000;
 
+/// Start of the kernel Image
+pub var kernel_paddr: usize = undefined;
+
 /// Return pc-relative address of 'symbol'
 pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
     const ptr =  @extern(*anyopaque, .{
@@ -15,8 +18,8 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
     return @intFromPtr(ptr);
 }
 
-pub fn isKernelAddr(addr: anytype) bool {
-    return @intFromPtr(addr) > (1 << 63);
+pub fn isKernelAddr(ptr: anytype) bool {
+    return @intFromPtr(ptr) > (1 << 63);
 }
 
 /// Clear uninitialized global variables to zero
@@ -29,11 +32,19 @@ fn clearBSS() void {
 /// Setup virtual memory required for the kernel
 pub fn initKernelMemory() void {
     clearBSS();
+    kernel_paddr = symbolAddr("kernel_start");
     paging.mapToHHM();
     paging.initPhysMirror();
 }
 
-// Start of the kernel Image
-//pub var kernel_paddr: usize = undefined;
+/// Convert virtual to physical address
+pub fn virtToPhys(ptr: anytype) usize {
+    const addr = @intFromPtr(ptr);
 
+    // Address in kernel Image
+    if (addr >= symbolAddr("kernel_start") and addr < symbolAddr("kernel_end")) {
+        return addr-symbolAddr("kernel_start");
+    }
 
+    @panic("todo");
+}
