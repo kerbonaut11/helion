@@ -55,8 +55,14 @@ pub fn mapToHHM() void {
     }
 }
 
+/// Create mapping of all physical memory
+pub fn initPhysMirror() void {
+    init_tables[0][Table.entry_count/2] = .init(0, .{});
+    init_tables[0][Table.entry_count/2+1] = .init(0, .{.no_cache = true});
+}
+
 /// Get table used to map the kernel
-pub fn initRootTable() Table {
+pub fn getInitRootTable() Table {
     return .{
         .entries = &init_tables[0],
         .paddr = @intFromPtr(&init_tables[0])

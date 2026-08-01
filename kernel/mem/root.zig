@@ -15,10 +15,22 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
     return @intFromPtr(ptr);
 }
 
+pub fn isKernelAddr(addr: anytype) bool {
+    return @intFromPtr(addr) > (1 << 63);
+}
+
 /// Clear uninitialized global variables to zero
-pub fn clearBSS() void {
+fn clearBSS() void {
     const len = symbolAddr("bss_end")-symbolAddr("bss_start");
     @memset(@as([*]u8, @ptrFromInt(symbolAddr("bss_start")))[0..len], 0);
+}
+
+
+/// Setup virtual memory required for the kernel
+pub fn initKernelMemory() void {
+    clearBSS();
+    paging.mapToHHM();
+    paging.initPhysMirror();
 }
 
 // Start of the kernel Image

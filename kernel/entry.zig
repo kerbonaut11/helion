@@ -12,19 +12,18 @@ export fn _start() linksection(".text.start") callconv(.naked) void {
         .riscv => {
             asm volatile (
                 \\ lla sp, init_stack_end
-                \\ j main
+                \\ j switchToHHM
                 :: [stack_size] "i" (stack_size)
             );
         },
     }
 }
 
-fn setupHHM() noreturn {
-    mem.clearBSS();
-    mem.paging.mapToHHM();
+export fn switchToHHM() noreturn {
+    mem.initKernelMemory();
 
     const hhm_offset = mem.kernel_start_abs - mem.symbolAddr("kernel_start");
-    const root_table = mem.paging.initRootTable();
+    const root_table = mem.paging.getInitRootTable();
 
     switch (kernel.arch) {
         .riscv => {
@@ -36,8 +35,10 @@ fn setupHHM() noreturn {
             root_table.makeRoot();
 
             asm volatile (
-                \\ lla t0, _start
+                \\ lla t0, main
                 \\ add t0, t0, %[hhm_offset]
+                \\ lla sp, init_stack_end
+                \\ add sp, sp, %[hhm_offset]
                 \\ jr t0
                 :: [hhm_offset] "r" (hhm_offset)
             );
@@ -48,7 +49,5 @@ fn setupHHM() noreturn {
 }
 
 export fn main() noreturn {
-    if (@intFromPtr(&_start) < (1 << 63)) setupHHM();
-
     while (true) {}
 }
