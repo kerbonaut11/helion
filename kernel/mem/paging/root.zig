@@ -1,0 +1,64 @@
+const std = @import("std");
+const kernel = @import("kernel");
+const mem = kernel.mem;
+
+pub const Table = @import("Table.zig");
+
+pub const page_size = 4096;
+pub const huge_page_size = page_size*512;
+
+pub const arch = switch (kernel.arch) {
+    .riscv => @import("riscv.zig"),
+};
+
+/// Permission/Protections for a page
+pub const Flags = packed struct {
+    read: bool = true,
+    write: bool = true,
+    execute: bool = false,
+
+    /// Allow user mode programs access
+    user: bool = false,
+
+    /// Disable cache and make write-through for MMIO
+    no_cache: bool = false,
+
+    /// Don't flush from TLB after switch root table
+    global: bool = false,
+};
+
+var init_tables align(page_size) = std.mem.zeroes([3]Table.Entries);
+
+/// Map kernel to higher half memory at 0xffffffffc0000000
+pub fn mapToHHM() void {
+    init_tables[0][Table.entry_count-1] = .initBranchRaw(@intFromPtr(&init_tables[1]));
+    init_tables[1][Table.entry_count-1] = .initBranchRaw(@intFromPtr(&init_tables[2]));
+
+    const kernel_paddr = mem.symbolAddr("kernel_start");
+
+    // addresses of segments relative to start of Image
+    const text_end = mem.symbolAddr("text_end") - kernel_paddr;
+    const ro_data_end = mem.symbolAddr("ro_data_end") - kernel_paddr;
+    const bss_end = mem.symbolAddr("bss_end") - kernel_paddr;
+
+    // use one table of huges pages for mapping
+    for (&init_tables[2], 0..) |*entry, i| {
+        const flags = if (i*huge_page_size < text_end) 
+            Flags{.execute = true, .write = false}
+        else if (i*huge_page_size < ro_data_end)
+            Flags{.write = false}
+        else if (i*huge_page_size < bss_end)
+            Flags{}
+        else break;
+
+        entry.* = .init(kernel_paddr+i*huge_page_size, flags);
+    }
+}
+
+/// Get table used to map the kernel
+pub fn initRootTable() Table {
+    return .{
+        .entries = &init_tables[0],
+        .paddr = @intFromPtr(&init_tables[0])
+    };
+}
