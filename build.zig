@@ -60,4 +60,17 @@ pub fn build(b: *std.Build) void {
     const install_kernel = b.addInstallBinFile(image.getOutput(), "Image");
     b.getInstallStep().dependOn(&install_kernel.step);
     b.installArtifact(kernel);
+
+    const run = b.addSystemCommand(switch (config.arch) {
+        .riscv64 => &.{"qemu-system-riscv64", "-M", "virt", "-kernel"},
+        else => unreachable,
+    });
+
+    run.addFileArg(image.getOutput());
+
+    if (b.option(bool, "debug", "") orelse false) {
+        run.addArgs(&.{"-s", "-S"});
+    }
+
+    b.step("run", "run with QEMU").dependOn(&run.step);
 }
