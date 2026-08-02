@@ -52,7 +52,5 @@ export fn switchToHHM() noreturn {
 export fn main() noreturn {
     debug.initEarlyWriter();
 
-    std.log.debug("Hello World", .{});
-
     @panic("todo");
 }

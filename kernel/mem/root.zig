@@ -4,6 +4,14 @@ pub const page_size = paging.page_size;
 pub const huge_page_size = paging.huge_page_size;
 
 pub const kernel_start_abs = 0xffffffffc0000000;
+pub const phys_mirror_start = 0xffff800000000000;
+
+pub const phys = @import("phys.zig");
+
+pub const allocPage = phys.allocPage;
+pub const freePage = phys.freePage;
+pub const Region = phys.Region;
+pub const addRegion = phys.addRegion;
 
 /// Start of the kernel Image
 pub var kernel_paddr: usize = undefined;
@@ -38,7 +46,7 @@ pub fn initKernelMemory() void {
 }
 
 /// Convert virtual to physical address
-pub fn virtToPhys(ptr: anytype) usize {
+pub fn virtToPhys(ptr: anytype) PhysAddr {
     const addr = @intFromPtr(ptr);
 
     // Address in kernel Image
@@ -48,3 +56,16 @@ pub fn virtToPhys(ptr: anytype) usize {
 
     @panic("todo");
 }
+
+/// Convert physical to virtual address
+pub fn physToVirt(addr: PhysAddr) VirtAddr {
+    return physToPtr(VirtAddr, addr);
+}
+
+/// Conver physical address to pointer of type 'T'
+pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
+    return @ptrFromInt(addr+phys_mirror_start);
+}
+
+pub const VirtAddr = [*]const enum(u8){};
+pub const PhysAddr = usize;

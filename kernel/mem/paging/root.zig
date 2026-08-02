@@ -65,6 +65,6 @@ pub fn initPhysMirror() void {
 pub fn getInitRootTable() Table {
     return .{
         .entries = &init_tables[0],
-        .paddr = @intFromPtr(&init_tables[0])
+        .addr = @intFromPtr(&init_tables[0])
     };
 }
