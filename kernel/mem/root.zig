@@ -1,3 +1,5 @@
+const std = @import("std");
+
 pub const paging = @import("paging/root.zig");
 
 pub const page_size = paging.page_size;
@@ -65,6 +67,14 @@ pub fn physToVirt(addr: PhysAddr) VirtAddr {
 /// Conver physical address to pointer of type 'T'
 pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
     return @ptrFromInt(addr+phys_mirror_start);
+}
+
+pub fn alignUp(addr: usize, @"align": usize) usize {
+    return std.mem.alignForward(usize, addr, @"align");
+}
+
+pub fn alignDown(addr: usize, @"align": usize) usize {
+    return std.mem.alignBackward(usize, addr, @"align");
 }
 
 pub const VirtAddr = [*]const enum(u8){};

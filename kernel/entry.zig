@@ -12,6 +12,8 @@ export fn _start() linksection(".text.start") callconv(.naked) void {
     switch (kernel.arch) {
         .riscv => {
             asm volatile (
+                \\ lla t0, dtb_addr
+                \\ sd a1, (t0)
                 \\ lla sp, init_stack_end
                 \\ j switchToHHM
                 :: [stack_size] "i" (stack_size)
@@ -51,6 +53,15 @@ export fn switchToHHM() noreturn {
 
 export fn main() noreturn {
     debug.initEarlyWriter();
+
+    tryInit() catch |err| {
+        std.debug.panic("failed to initialise: {}", .{err});
+        while (true) {}
+    };
+}
+
+fn tryInit() !noreturn {
+    try kernel.dtb.parse();
 
     @panic("todo");
 }

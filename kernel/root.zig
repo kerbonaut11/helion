@@ -13,6 +13,7 @@ pub const riscv = @import("riscv/root.zig");
 pub const mem = @import("mem/root.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
+pub const dtb = @import("dtb.zig");
 
 
 comptime {

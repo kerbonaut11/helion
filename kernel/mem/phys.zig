@@ -2,6 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
+const dtb = kernel.dtb;
 const Mutex = kernel.sync.Mutex;
 const PhysAddr = kernel.mem.PhysAddr;
 
@@ -18,9 +19,10 @@ pub const Region = struct {
     addr: PhysAddr,
     size: usize,
 
-    pub fn init(addr: PhysAddr, size: usize) Region {
-        debug.assertAligned(addr, mem.huge_page_size);
-        debug.assertAligned(size, mem.huge_page_size);
+    pub fn init(unaligned_addr: PhysAddr, unaligned_size: usize) Region {
+        const addr = mem.alignUp(unaligned_addr, mem.huge_page_size);
+        const end = mem.alignDown(unaligned_addr+unaligned_size, mem.huge_page_size);
+        const size = end-addr;
 
         const allocation_buf = mem.physToPtr([*]u8, addr)[0..size];
         var bump_allocator = std.heap.FixedBufferAllocator.init(allocation_buf);
@@ -65,12 +67,14 @@ pub const Region = struct {
 
 // Appends region to 'regions'
 // only callable at init
-pub fn addRegion(region: Region) void {
+pub fn addRegion(addr: PhysAddr, size: usize) void {
     if (regions.len == max_regions) return;
+
+    std.log.info("free memory of size {Bi} at {x}", .{size, addr});
 
     regions.ptr = &regions_buf;
     regions.len += 1;
-    regions[regions.len-1] = region;
+    regions[regions.len-1] = .init(addr, size);
 }
 
 pub fn allocPage() !PhysAddr {
@@ -90,4 +94,23 @@ pub fn freePage(addr: PhysAddr) void {
     }
 
     unreachable;
+}
+
+/// Removes reserved memory from free_regions and adds it to regions
+pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regions: []const dtb.MemRegion) void {
+    for (free_regions.items) |*free| {
+        for (reserved_regions) |reserved| {
+            if (reserved.start <= free.start) {
+                free.start = @max(free.start, reserved.end);
+            } else if (reserved.end >= free.end) {
+                free.end = @min(free.end, reserved.start);
+            } else {
+                @panic("todo");
+            }
+
+            free.start = @min(free.start, free.end);
+        }
+
+        addRegion(free.start, free.end-free.start);
+    }
 }
