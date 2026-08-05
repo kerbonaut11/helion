@@ -1,11 +1,19 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const VirtAddr = kernel.mem.VirtAddr;
 
 pub const Table = @import("Table.zig");
 
-pub const page_size = 4096;
+pub const map = @import("map.zig");
+pub const kernelMapTo = map.kernelMapTo;
+pub const kernelMap = map.kernelMap;
+
+pub const page_shift = 12;
+pub const page_size = 1 << page_shift;
 pub const huge_page_size = page_size*512;
+
+pub const num_layers = 4;
 
 pub const arch = switch (kernel.arch) {
     .riscv => @import("riscv.zig"),
@@ -67,4 +75,12 @@ pub fn getInitRootTable() Table {
         .entries = &init_tables[0],
         .addr = @intFromPtr(&init_tables[0])
     };
+}
+
+/// Index into a page table
+pub const VirtAddrPart = u9;
+
+/// Returns part of virtual address used to index page table at a level
+pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
+    return @truncate(@intFromPtr(addr) >> page_shift >> (level*@bitSizeOf(VirtAddrPart)));
 }

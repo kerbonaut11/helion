@@ -1,6 +1,9 @@
 const std = @import("std");
 
 pub const paging = @import("paging/root.zig");
+pub const PageFlags = paging.Flags;
+pub const kernelMapTo = paging.kernelMapTo;
+pub const kernelMap = paging.kernelMap;
 
 pub const page_size = paging.page_size;
 pub const huge_page_size = paging.huge_page_size;
@@ -47,6 +50,9 @@ pub fn initKernelMemory() void {
     paging.initPhysMirror();
 }
 
+pub const VirtAddr = [*]const enum(u8){};
+pub const PhysAddr = usize;
+
 /// Convert virtual to physical address
 pub fn virtToPhys(ptr: anytype) PhysAddr {
     const addr = @intFromPtr(ptr);
@@ -77,5 +83,12 @@ pub fn alignDown(addr: usize, @"align": usize) usize {
     return std.mem.alignBackward(usize, addr, @"align");
 }
 
-pub const VirtAddr = [*]const enum(u8){};
-pub const PhysAddr = usize;
+// Conver pointer to usize or return usize
+pub fn addrToInt(x: anytype) usize {
+    return if (@typeInfo(@TypeOf(x)) == .pointer) @intFromPtr(x) else x;
+} 
+
+pub fn isAligned(addr: anytype, @"align": usize) bool {
+    return std.mem.isAligned(addrToInt(addr), @"align");
+}
+

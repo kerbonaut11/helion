@@ -12,12 +12,18 @@ pub const Entries = [entry_count]Entry;
 entries: *Entries,
 addr: PhysAddr,
 
+pub fn getRoot() Table {
+    return .fromPhysAddr(paging.arch.getRoot());
+}
+
 pub fn makeRoot(table: Table) void {
     paging.arch.setRoot(table.addr);
 }
 
 pub fn alloc() !Table {
-    return .fromPhysAddr(try mem.allocPage());
+    const table = Table.fromPhysAddr(try mem.allocPage());
+    @memset(table.entries, .not_present);
+    return table;
 }
 
 /// Get table in page at 'addr'
