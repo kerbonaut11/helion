@@ -22,16 +22,17 @@ fn mapPage(virt_addr: VirtAddr, phys_addr: PhysAddr, flags: Flags, is_huge: bool
 
     var table = Table.getRoot();
 
-    for (0..paging.num_layers-1-@as(u32, @intFromBool(is_huge))) |level| {
+    var level: u4 = paging.num_layers-1;
+    while (level != @intFromBool(is_huge)) {
         const idx = paging.virtAddrPart(virt_addr, @intCast(level));
-
-        std.log.debug("level {}: {}", .{level, idx});
 
         table = table.entries[idx].getTable() orelse blk: {
             const new = try Table.alloc();
             table.entries[idx] = Table.Entry.initBranch(new);
             break :blk new;
         };
+
+        level -= 1;
     }
 
     const idx = paging.virtAddrPart(virt_addr, @intFromBool(is_huge));

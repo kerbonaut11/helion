@@ -82,5 +82,5 @@ pub const VirtAddrPart = u9;
 
 /// Returns part of virtual address used to index page table at a level
 pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
-    return @truncate(@intFromPtr(addr) >> page_shift >> (level*@bitSizeOf(VirtAddrPart)));
+    return @truncate(addr >> page_shift >> (level*@bitSizeOf(VirtAddrPart)));
 }

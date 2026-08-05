@@ -63,6 +63,7 @@ export fn main() noreturn {
 
 fn tryInit() !noreturn {
     try dtb.parse();
+    try mem.heap.init();
 
     @panic("todo");
 }

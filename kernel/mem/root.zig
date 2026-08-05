@@ -18,6 +18,13 @@ pub const freePage = phys.freePage;
 pub const Region = phys.Region;
 pub const addRegion = phys.addRegion;
 
+pub const heap = @import("heap.zig");
+
+
+pub const kib = 1024;
+pub const mib = 1024*kib;
+pub const gib = 1024*mib;
+
 /// Start of the kernel Image
 pub var kernel_paddr: usize = undefined;
 
@@ -32,7 +39,7 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
 }
 
 pub fn isKernelAddr(ptr: anytype) bool {
-    return @intFromPtr(ptr) > (1 << 63);
+    return addrToInt(ptr) > (1 << 63);
 }
 
 /// Clear uninitialized global variables to zero
@@ -50,7 +57,7 @@ pub fn initKernelMemory() void {
     paging.initPhysMirror();
 }
 
-pub const VirtAddr = [*]const enum(u8){};
+pub const VirtAddr = usize;
 pub const PhysAddr = usize;
 
 /// Convert virtual to physical address
