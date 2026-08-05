@@ -97,15 +97,29 @@ pub fn freePage(addr: PhysAddr) void {
 }
 
 /// Removes reserved memory from free_regions and adds it to regions
-pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regions: []const dtb.MemRegion) void {
-    for (free_regions.items) |*free| {
-        for (reserved_regions) |reserved| {
+pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regions: *std.ArrayList(dtb.MemRegion)) !void {
+    try reserved_regions.append(.failing, .{
+        .start = mem.kernel_paddr,
+        .end = mem.kernel_paddr + (mem.symbolAddr("kernel_end") - mem.symbolAddr("kernel_start")),
+    });
+
+    var i: usize = 0;
+    while (i < free_regions.items.len) {
+        defer i += 1;
+        const free: *dtb.MemRegion = &free_regions.items[i];
+
+        for (reserved_regions.items) |reserved| {
             if (reserved.start <= free.start) {
                 free.start = @max(free.start, reserved.end);
             } else if (reserved.end >= free.end) {
                 free.end = @min(free.end, reserved.start);
             } else {
-                @panic("todo");
+                try free_regions.append(.failing, .{
+                    .start = free.start,
+                    .end = reserved.start
+                });
+
+                free.start = reserved.end;
             }
 
             free.start = @min(free.start, free.end);

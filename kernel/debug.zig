@@ -1,5 +1,6 @@
 const std = @import("std");
 const kernel = @import("kernel");
+const mem = kernel.mem;
 
 var null_writer = std.Io.Writer.Discarding.init(&.{});
 pub var writer: *std.Io.Writer = &null_writer.writer;
@@ -42,8 +43,12 @@ pub fn assertNe(a: anytype, b: @TypeOf(a)) void {
     assertInner(a != b, @returnAddress(), "assert not equal failed: {any} == {any}", .{a, b});
 }
 
-pub fn assertAligned(addr: usize, @"align": usize) void {
-    assertInner(std.mem.isAligned(addr, @"align"), @returnAddress(), "assert align failed: addr {x}, align {x}", .{addr, @"align"});
+pub fn assertAligned(addr: anytype, @"align": usize) void {
+    assertInner(
+        mem.isAligned(addr, @"align"),
+        @returnAddress(),
+        "assert align failed: addr {x}, align {x}", .{mem.addrToInt(addr), @"align"}
+    );
 }
 
 pub fn assertInner(ok: bool, ret_addr: usize, comptime format: []const u8, args: anytype) void {

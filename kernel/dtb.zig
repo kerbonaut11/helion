@@ -207,7 +207,7 @@ fn parseRoot(p: *Parser) !void {
         }
     }
 
-    mem.phys.addDTBRegions(&regions, reserved_regions.items);
+    try mem.phys.addDTBRegions(&regions, &reserved_regions);
 }
 
 fn parseReservedMemory(p: *Parser, out: *std.ArrayList(MemRegion)) !void {

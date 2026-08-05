@@ -2,6 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
+const dtb = kernel.dtb;
 
 const stack_size = 2*1024*1024; // 2Mib
 export const init_stack align(32) linksection(".init_stack") = std.mem.zeroes([stack_size]u8);
@@ -61,7 +62,7 @@ export fn main() noreturn {
 }
 
 fn tryInit() !noreturn {
-    try kernel.dtb.parse();
+    try dtb.parse();
 
     @panic("todo");
 }
