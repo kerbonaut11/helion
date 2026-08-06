@@ -1,6 +1,8 @@
 const std = @import("std");
 const Writer = std.Io.Writer;
 const kernel = @import("kernel");
+const fs = kernel.fs;
+const File = kernel.fs.File;
 
 const Result = extern struct {
     err: usize,
@@ -53,36 +55,22 @@ pub fn printStr(str: []const u8) void {
 }
 
 
-const ConsoleWriter = struct {
-    var instance = Writer{
-        .buffer = &.{},
-        .vtable = &.{
-            .drain = drain,
-        },
-    };
+/// Get file that prints to console
+pub fn getConsole() *File {
+    return console.addRef();
+}
 
-    fn drain(w: *Writer, data: []const []const u8, splat: usize) Writer.Error!usize {
-        var bytes_written = w.end;
-        printStr(w.buffer[0..w.end]);
-        w.end = 0;
 
-        for (data[0..data.len-1]) |str| {
-            printStr(str);
-            bytes_written += str.len;
-        }
-
-        const splat_str = data[data.len-1];
-        for (0..splat) |_| printStr(splat_str);
-        bytes_written += splat*splat_str.len;
-        
-        return bytes_written;
-    }
-
+var console = File {
+    .kind = .file,
+    .vtable = &.{
+        .write = consoleFileWrite,
+    },
+    .mode_write = true,
+    .mode_read = false,
 };
 
-// Get Writer that prints to SBI console if supported
-pub fn getConsoleWriter() ?*Writer {
-    if (!extensionSupported(.console)) return null;
-
-    return &ConsoleWriter.instance;
+fn consoleFileWrite(_: *File, buf: []const u8) fs.WriteError!usize {
+    printStr(buf);
+    return buf.len;
 }

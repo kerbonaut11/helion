@@ -14,7 +14,8 @@ pub const mem = @import("mem/root.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
 pub const dtb = @import("dtb.zig");
-
+pub const fs = @import("fs/root.zig");
+pub const RefCount = @import("RefCount.zig");
 
 comptime {
     _ = @import("entry.zig");

@@ -1,0 +1,107 @@
+const std = @import("std");
+const kernel = @import("kernel");
+const fs = kernel.fs;
+const RefCount = kernel.RefCount;
+const Mutex = kernel.sync.Mutex;
+const File = @This();
+
+pub const VTable = struct {
+    read:  *const fn(*File, []u8) fs.ReadError!usize = unsupportedRead,
+    write: *const fn(*File, []const u8) fs.WriteError!usize = unsupportedWrite,
+};
+
+pub const Kind = enum {
+    file,
+    dir
+};
+
+kind: Kind,
+
+ref_count: RefCount = .{},
+lock: Mutex = .{},
+
+vtable: *const VTable,
+offset: u64 = 0,
+
+/// Open for reading
+mode_read: bool,
+/// Open for writing
+mode_write: bool,
+
+pub const addRef = RefCount.addRefFn(File);
+pub const releaseRef = RefCount.releaseRefFn(File);
+
+pub fn read(file: *File, buf: []u8) fs.ReadError!usize {
+    if (!file.mode_read) return fs.ReadError.NotOpenForReading;
+
+    const bytes_read = try file.vtable.read(file, buf);
+    file.offset += bytes_read;
+    return bytes_read;
+}
+
+pub fn write(file: *File, buf: []const u8) fs.WriteError!usize {
+    if (!file.mode_write) return fs.WriteError.NotOpenForWriting;
+
+    const bytes_written = try file.vtable.write(file, buf);
+    file.offset += bytes_written;
+    return bytes_written;
+}
+
+fn unsupportedRead(_: *File, _: []u8) fs.ReadError!usize {
+    @panic("this file should never be open for reading");
+}
+
+
+fn unsupportedWrite(_: *File, _: []const u8) fs.WriteError!usize {
+    @panic("this file should never be open for writing");
+}
+
+pub const Writer = struct {
+    interface: std.Io.Writer,
+    file: *File,
+    err: ?fs.WriteError,
+
+    fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+        const self = @as(*Writer, @fieldParentPtr("interface", w));
+
+        const start_offset = self.file.offset;
+
+        write: {
+            if (!try self.write(w.buffered())) break :write;
+
+            for (data[0..data.len-1]) |buf| {
+                if (!try self.write(buf)) break :write;
+            }
+
+            for (0..splat) |_| {
+                if (!try self.write(data[data.len-1])) break :write;
+            }
+        }
+
+        const bytes_writen = self.file.offset - start_offset;
+        w.end -|= bytes_writen;
+
+        return bytes_writen;
+    }
+
+    fn write(self: *Writer, buf: []const u8) std.Io.Writer.Error!bool {
+        const bytes_writen = self.file.write(buf) catch |err| {
+            self.err = err;
+            return error.WriteFailed;
+        };
+        return bytes_writen == buf.len;
+    }
+};
+
+pub fn writer(file: *File, buf: []u8) Writer {
+    return .{
+        .interface = .{
+            .buffer = buf,
+            .vtable = &.{
+                .drain = Writer.drain,
+            },
+        },
+        .file = file,
+        .err = null,
+    };
+}
