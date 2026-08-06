@@ -8,6 +8,7 @@ const File = @This();
 pub const VTable = struct {
     read:  *const fn(*File, []u8) fs.ReadError!usize = unsupportedRead,
     write: *const fn(*File, []const u8) fs.WriteError!usize = unsupportedWrite,
+    open: *const fn(*File, path: []const u8, fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
 };
 
 pub const Kind = enum {
@@ -55,6 +56,11 @@ fn unsupportedRead(_: *File, _: []u8) fs.ReadError!usize {
 fn unsupportedWrite(_: *File, _: []const u8) fs.WriteError!usize {
     @panic("this file should never be open for writing");
 }
+
+fn unsupportedOpen(_: *File, _: []const u8, _: fs.OpenOptions) fs.OpenError!*fs.File {
+    @panic("this is file a file but has kind == .dir");
+}
+ 
 
 pub const Writer = struct {
     interface: std.Io.Writer,
@@ -104,4 +110,9 @@ pub fn writer(file: *File, buf: []u8) Writer {
         .file = file,
         .err = null,
     };
+}
+
+/// Upcasts pointer to file to pointer to implementation with field 'interface: File'
+pub fn upcast(file: *File, comptime T: type) *T {
+    return @fieldParentPtr("interface", file);
 }
