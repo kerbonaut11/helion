@@ -200,6 +200,8 @@ fn parseRoot(p: *Parser) !void {
     while (try p.nextNode()) |name| {
         if (std.mem.eql(u8, name, "reserved-memory")) {
             try parseReservedMemory(p, &reserved_regions);
+        } else if (std.mem.eql(u8, name, "chosen")) {
+            try parseChosen(p);
         } else if (std.mem.startsWith(u8, name, "memory")) {
             try parseMemory(p, &regions);
         } else {
@@ -222,6 +224,17 @@ fn parseReservedMemory(p: *Parser, out: *std.ArrayList(MemRegion)) !void {
 
         try p.assertNoChildren();
     }
+}
+
+fn parseChosen(p: *Parser) !void {
+    while (try p.nextProperty()) |name| {
+        if (std.mem.eql(u8, name, "linux,initrd-start")) {
+            const ptr = p.propertyPtr(*[8]u8);
+            try kernel.fs.initrd.init(std.mem.readInt(usize, ptr, .big));
+        }
+    }
+
+    try p.assertNoChildren();
 }
 
 fn parseMemory(p: *Parser, out: *std.ArrayList(MemRegion)) !void {

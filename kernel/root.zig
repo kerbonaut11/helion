@@ -17,6 +17,8 @@ pub const dtb = @import("dtb.zig");
 pub const fs = @import("fs/root.zig");
 pub const RefCount = @import("RefCount.zig");
 
+pub const gpa = mem.gpa;
+
 comptime {
     _ = @import("entry.zig");
 }

@@ -28,7 +28,35 @@ const Config = struct {
     }
 };
 
-pub fn build(b: *std.Build) void {
+/// Build executable for host
+fn buildTool(b: *Build, name: []const u8, path: []const u8) *Build.Step.Compile {
+    const exe = b.addExecutable(.{
+        .name = name,
+        .root_module = b.addModule(name, .{
+            .optimize = .Debug,
+            .target = b.resolveTargetQuery(.{}),
+            .root_source_file = b.path(path),
+            .strip = false,
+        })
+    });
+
+    b.installArtifact(exe);
+
+    return exe;
+}
+
+fn buildInitrd(b: *Build) Build.LazyPath {
+    const mkinird = buildTool(b, "mkinitrd", "mkinitrd.zig");
+
+    var cmd = b.addRunArtifact(mkinird);
+    cmd.addDirectoryArg(b.path("init"));
+    cmd.addArg("-o"); 
+    const initrd = cmd.addOutputFileArg("initrd");
+    
+    return initrd;
+}
+
+pub fn build(b: *Build) !void {
     const config = Config{
         .arch = .riscv64,
     };
@@ -67,6 +95,9 @@ pub fn build(b: *std.Build) void {
     });
 
     run.addFileArg(image.getOutput());
+
+    run.addArg("-initrd");
+    run.addFileArg(buildInitrd(b));
 
     if (b.option(bool, "debug", "") orelse false) {
         run.addArgs(&.{"-s", "-S"});

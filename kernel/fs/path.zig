@@ -5,6 +5,8 @@ pub const sep_str: []const u8 = "/";
 
 pub const iterator = Iterator.init;
 
+pub const Error = error{InvalidUTF8};
+
 pub const Component = union(enum) {
     /// parent directory ("..")
     parent,
@@ -34,7 +36,7 @@ pub const Iterator = struct {
 
     pub fn next(it: *Iterator) !?Component {
         const component = try it.peekRaw() orelse return null;
-        it.idx += component.len+1;
+        it.idx += @min(component.len+1, it.path.len);
         return Component.init(component);
     }
 
@@ -49,9 +51,9 @@ pub const Iterator = struct {
         const start_idx = it.idx;
         var idx = it.idx;
 
-        while (it.path[idx] != sep and idx != it.path.len) {
-            idx += std.unicode.utf8ByteSequenceLength(it.path[idx]) catch return error.InvalidUTF8;
-            if (idx > it.path.len) return error.InvalidUTF8;
+        while (idx != it.path.len and it.path[idx] != sep ) {
+            idx += std.unicode.utf8ByteSequenceLength(it.path[idx]) catch return Error.InvalidUTF8;
+            if (idx > it.path.len) return Error.InvalidUTF8;
         }
 
         return it.path[start_idx..idx];

@@ -48,6 +48,12 @@ pub fn write(file: *File, buf: []const u8) fs.WriteError!usize {
     return bytes_written;
 }
 
+pub fn open(file: *File, path: []const u8, options: fs.OpenOptions) fs.OpenError!*File {
+    if (file.kind != .dir) return fs.OpenError.IsNotDir; 
+
+    return try file.vtable.open(file, path, options);
+}
+
 fn unsupportedRead(_: *File, _: []u8) fs.ReadError!usize {
     @panic("this file should never be open for reading");
 }

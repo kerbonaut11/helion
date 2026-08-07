@@ -10,7 +10,7 @@ pub const OpenError = error {
     FileNotFound,
     IsDir,
     IsNotDir,
-} || std.mem.Allocator.Error;
+} || std.mem.Allocator.Error || path.Error;
 
 pub const WriteError = error {
     NotOpenForWriting,
@@ -22,13 +22,13 @@ pub const ReadError = error {
 
 pub const OpenOptions = packed struct(usize) {
     /// Open file must be a directory or create a directory
-    dir: bool,
+    dir: bool = false,
 
     /// Create file if not present
-    create: bool,
+    create: bool = false,
 
-    read: bool,
-    write: bool,
+    read: bool = true,
+    write: bool = false,
 
     _pad: u60 = 0,
 };

@@ -19,7 +19,7 @@ pub const Region = phys.Region;
 pub const addRegion = phys.addRegion;
 
 pub const heap = @import("heap.zig");
-
+pub const gpa = heap.allocator;
 
 pub const kib = 1024;
 pub const mib = 1024*kib;
