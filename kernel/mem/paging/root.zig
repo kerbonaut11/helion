@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
 
 pub const Table = @import("Table.zig");
@@ -67,6 +68,18 @@ pub fn mapToHHM() void {
 pub fn initPhysMirror() void {
     init_tables[0][Table.entry_count/2] = .init(0, .{});
     init_tables[0][Table.entry_count/2+1] = .init(0, .{.no_cache = true});
+}
+
+/// Clear lower entries and preallocate kernel tables
+pub fn initRootEntries() !void {
+    const root = Table.getRoot();
+    @memset(root.entries[0..Table.entry_count/2], .not_present); 
+
+    // allocate tables for heap,kernel-stacks
+    for (2..16) |i| {
+        debug.assert(!root.entries[Table.entry_count/2+i].isPresent());
+        root.entries[Table.entry_count/2+i] = .initBranch(try Table.alloc());
+    }
 }
 
 /// Get table used to map the kernel

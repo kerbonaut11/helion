@@ -3,6 +3,7 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
 const dtb = kernel.dtb;
+const Proc = kernel.Proc;
 
 const stack_size = 2*1024*1024; // 2Mib
 export const init_stack align(32) linksection(".init_stack") = std.mem.zeroes([stack_size]u8);
@@ -53,6 +54,7 @@ export fn switchToHHM() noreturn {
 }
 
 export fn main() noreturn {
+    Proc.arch.initInterrupts();
     debug.initEarlyWriter();
 
     tryInit() catch |err| {
@@ -63,7 +65,11 @@ export fn main() noreturn {
 
 fn tryInit() !noreturn {
     try dtb.parse();
+    try mem.paging.initRootEntries();
     try mem.heap.init();
+
+    const init_proc = try Proc.init(null);
+    init_proc.run();
 
     @panic("todo");
 }

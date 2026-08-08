@@ -10,6 +10,7 @@ pub const huge_page_size = paging.huge_page_size;
 
 pub const kernel_start_abs = 0xffffffffc0000000;
 pub const phys_mirror_start = 0xffff800000000000;
+pub const mmio_start = 0xffff810000000000;
 
 pub const phys = @import("phys.zig");
 
@@ -20,6 +21,8 @@ pub const addRegion = phys.addRegion;
 
 pub const heap = @import("heap.zig");
 pub const gpa = heap.allocator;
+
+pub const AddrSpace = @import("AddrSpace.zig");
 
 pub const kib = 1024;
 pub const mib = 1024*kib;
@@ -99,3 +102,15 @@ pub fn isAligned(addr: anytype, @"align": usize) bool {
     return std.mem.isAligned(addrToInt(addr), @"align");
 }
 
+pub const kernel_stacks_start = 0xffff830000000000;
+// address where the next kernel stack will be allocated
+var kernel_stack_addr: VirtAddr = 0xffff830000000000;
+pub const kernel_stack_size = mib;
+
+/// Allocate a stack for the kernel to handle syscall.
+/// Returns top of allocated stack
+pub fn allocKernelStack() !VirtAddr {
+    try kernelMap(kernel_stack_addr, kernel_stack_size, .{});
+    kernel_stack_addr += kernel_stack_size;
+    return kernel_stack_addr;
+}

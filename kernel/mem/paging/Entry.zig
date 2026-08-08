@@ -25,6 +25,10 @@ pub fn initBranchRaw(paddr: usize) Entry {
     return .{.arch = .initBranch(paddr)};
 }
 
+pub fn isPresent(entry: Entry) bool {
+    return entry.arch.isPresent();
+}
+
 pub fn isLeaf(entry: Entry) bool {
     return entry.arch.isLeaf() and entry.arch.isPresent();
 }
