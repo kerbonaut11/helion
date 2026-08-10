@@ -29,7 +29,10 @@ pub const mib = 1024*kib;
 pub const gib = 1024*mib;
 
 /// Start of the kernel Image
-pub var kernel_paddr: usize = undefined;
+pub var kernel_paddr: PhysAddr = undefined;
+
+/// Start of init executable
+pub var init_paddr: ?PhysAddr = null;
 
 /// Return pc-relative address of 'symbol'
 pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {

@@ -1,7 +1,5 @@
 const std = @import("std");
 
-pub const initrd = @import("initrd.zig");
-
 pub const path = @import("path.zig");
 
 pub const OpenError = error {

@@ -45,17 +45,6 @@ fn buildTool(b: *Build, name: []const u8, path: []const u8) *Build.Step.Compile 
     return exe;
 }
 
-fn buildInitrd(b: *Build) Build.LazyPath {
-    const mkinird = buildTool(b, "mkinitrd", "mkinitrd.zig");
-
-    var cmd = b.addRunArtifact(mkinird);
-    cmd.addDirectoryArg(b.path("init"));
-    cmd.addArg("-o"); 
-    const initrd = cmd.addOutputFileArg("initrd");
-    
-    return initrd;
-}
-
 pub fn build(b: *Build) !void {
     const config = Config{
         .arch = .riscv64,
@@ -89,6 +78,20 @@ pub fn build(b: *Build) !void {
     b.getInstallStep().dependOn(&install_kernel.step);
     b.installArtifact(kernel);
 
+    const init_elf = b.addExecutable(.{
+        .name = "init",
+        .root_module = b.addModule("init", .{
+            .target = config.getTarget(b),
+            .root_source_file = b.path("init/main.zig"),
+        })
+    });
+    init_elf.setLinkerScript(b.path("init/init.ld"));
+    init_elf.root_module.addImport("kernel", kernel_module);
+
+    const init = b.addObjCopy(init_elf.getEmittedBin(), .{.format = .bin});
+    const install_init = b.addInstallBinFile(init.getOutput(), "init");
+    b.getInstallStep().dependOn(&install_init.step);
+
     const run = b.addSystemCommand(switch (config.arch) {
         .riscv64 => &.{"qemu-system-riscv64", "-M", "virt", "-kernel"},
         else => unreachable,
@@ -97,7 +100,7 @@ pub fn build(b: *Build) !void {
     run.addFileArg(image.getOutput());
 
     run.addArg("-initrd");
-    run.addFileArg(buildInitrd(b));
+    run.addFileArg(init.getOutput());
 
     if (b.option(bool, "debug", "") orelse false) {
         run.addArgs(&.{"-s", "-S"});

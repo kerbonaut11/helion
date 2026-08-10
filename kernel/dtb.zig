@@ -230,7 +230,7 @@ fn parseChosen(p: *Parser) !void {
     while (try p.nextProperty()) |name| {
         if (std.mem.eql(u8, name, "linux,initrd-start")) {
             const ptr = p.propertyPtr(*[8]u8);
-            try kernel.fs.initrd.init(std.mem.readInt(usize, ptr, .big));
+            mem.init_paddr = std.mem.readInt(usize, ptr, .big);
         }
     }
 

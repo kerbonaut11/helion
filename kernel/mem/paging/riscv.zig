@@ -68,4 +68,5 @@ pub fn getRoot() usize {
 
 pub fn setRoot(table: usize) void {
     csr.write(.satp, (9 << 60) | @divExact(table, page_size));
+    asm volatile ("sfence.vma");
 }

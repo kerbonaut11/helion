@@ -1,0 +1,33 @@
+pub const InitHeader = extern struct {
+    /// Start of mapping in virtual memory
+    pub const base_addr: usize = 0x10000; 
+
+    pub const magic_val: u32 = @bitCast(@as([4]u8, "init".*));
+
+    magic: u32 = magic_val,
+
+    text_size: *const anyopaque,
+    ro_data_size: *const anyopaque,
+    data_size: *const anyopaque,
+    bss_size: *const anyopaque,
+
+    entry: *const anyopaque,
+};
+
+extern const text_size: u8;
+extern const ro_data_size: u8;
+extern const data_size: u8;
+extern const bss_size: u8;
+
+export const header linksection(".header") = InitHeader {
+    .text_size = @ptrCast(&text_size),
+    .ro_data_size = @ptrCast(&ro_data_size),
+    .data_size = @ptrCast(&data_size),
+    .bss_size = @ptrCast(&bss_size),
+
+    .entry = @ptrCast(&_start)
+};
+
+export fn _start() callconv(.naked) noreturn {
+    @breakpoint();
+}

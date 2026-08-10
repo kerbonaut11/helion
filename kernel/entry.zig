@@ -69,6 +69,7 @@ fn tryInit() !noreturn {
     try mem.heap.init();
 
     const init_proc = try Proc.init(null);
+    try init_proc.mapInit();
     init_proc.run();
 
     @panic("todo");
