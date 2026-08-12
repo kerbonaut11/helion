@@ -3,12 +3,14 @@ const kernel = @import("kernel");
 const fs = kernel.fs;
 const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
+const UserSlice = kernel.mem.UserSlice;
+const UserSliceConst = kernel.mem.UserSliceConst;
 const File = @This();
 
 pub const VTable = struct {
-    read:  *const fn(*File, []u8) fs.ReadError!usize = unsupportedRead,
-    write: *const fn(*File, []const u8) fs.WriteError!usize = unsupportedWrite,
-    open: *const fn(*File, path: []const u8, fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
+    read:  *const fn(*File, UserSlice(u8)) fs.ReadError!usize = unsupportedRead,
+    write: *const fn(*File, UserSliceConst(u8)) fs.WriteError!usize = unsupportedWrite,
+    open: *const fn(*File, path: UserSliceConst(u8), fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
 };
 
 pub const Kind = enum {
@@ -25,14 +27,14 @@ vtable: *const VTable,
 offset: u64 = 0,
 
 /// Open for reading
-mode_read: bool,
+mode_read: bool = false,
 /// Open for writing
-mode_write: bool,
+mode_write: bool = false,
 
 pub const addRef = RefCount.addRefFn(File);
 pub const releaseRef = RefCount.releaseRefFn(File);
 
-pub fn read(file: *File, buf: []u8) fs.ReadError!usize {
+pub fn read(file: *File, buf: UserSlice(u8)) fs.ReadError!usize {
     if (!file.mode_read) return fs.ReadError.NotOpenForReading;
 
     const bytes_read = try file.vtable.read(file, buf);
@@ -40,7 +42,7 @@ pub fn read(file: *File, buf: []u8) fs.ReadError!usize {
     return bytes_read;
 }
 
-pub fn write(file: *File, buf: []const u8) fs.WriteError!usize {
+pub fn write(file: *File, buf: UserSliceConst(u8)) fs.WriteError!usize {
     if (!file.mode_write) return fs.WriteError.NotOpenForWriting;
 
     const bytes_written = try file.vtable.write(file, buf);
@@ -48,22 +50,22 @@ pub fn write(file: *File, buf: []const u8) fs.WriteError!usize {
     return bytes_written;
 }
 
-pub fn open(file: *File, path: []const u8, options: fs.OpenOptions) fs.OpenError!*File {
+pub fn open(file: *File, path: UserSliceConst(u8), options: fs.OpenOptions) fs.OpenError!*File {
     if (file.kind != .dir) return fs.OpenError.IsNotDir; 
 
     return try file.vtable.open(file, path, options);
 }
 
-fn unsupportedRead(_: *File, _: []u8) fs.ReadError!usize {
+fn unsupportedRead(_: *File, _: UserSlice(u8)) fs.ReadError!usize {
     @panic("this file should never be open for reading");
 }
 
 
-fn unsupportedWrite(_: *File, _: []const u8) fs.WriteError!usize {
+fn unsupportedWrite(_: *File, _: UserSliceConst(u8)) fs.WriteError!usize {
     @panic("this file should never be open for writing");
 }
 
-fn unsupportedOpen(_: *File, _: []const u8, _: fs.OpenOptions) fs.OpenError!*fs.File {
+fn unsupportedOpen(_: *File, _: UserSliceConst(u8), _: fs.OpenOptions) fs.OpenError!*fs.File {
     @panic("this is file a file but has kind == .dir");
 }
  
@@ -97,7 +99,7 @@ pub const Writer = struct {
     }
 
     fn write(self: *Writer, buf: []const u8) std.Io.Writer.Error!bool {
-        const bytes_writen = self.file.write(buf) catch |err| {
+        const bytes_writen = self.file.write(.{.ptr = buf}) catch |err| {
             self.err = err;
             return error.WriteFailed;
         };

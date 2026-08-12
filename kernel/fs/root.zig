@@ -1,5 +1,8 @@
 const std = @import("std");
+const kernel = @import("kernel");
+const mem = kernel.mem;
 
+pub const log = @import("log.zig");
 pub const path = @import("path.zig");
 
 pub const OpenError = error {
@@ -11,12 +14,14 @@ pub const OpenError = error {
 } || std.mem.Allocator.Error || path.Error;
 
 pub const WriteError = error {
+    BadFD,
     NotOpenForWriting,
-};
+} || mem.user.AccesError;
 
 pub const ReadError = error {
+    BadFD,
     NotOpenForReading,
-};
+} || mem.user.AccesError;
 
 pub const OpenOptions = packed struct(usize) {
     /// Open file must be a directory or create a directory

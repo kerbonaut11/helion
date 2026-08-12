@@ -10,6 +10,7 @@ const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
 const riscv = kernel.riscv;
+const Files = @import("Files.zig");
 const Proc = @This();
 
 pub const arch = switch (kernel.arch) {
@@ -26,6 +27,12 @@ addr_space: *AddrSpace,
 /// Used as stack pointer after interrupts
 kernel_stack_top: VirtAddr,
 
+/// Open fds
+files: *Files,
+
+/// Set by trap-handler when accessing invalid user memory 
+user_memory_fault: bool = false,
+
 /// Create new process
 /// if 'addr_space' is null create a new 'AddrSpace'
 pub fn init(addr_space: ?*AddrSpace) !*Proc {
@@ -33,7 +40,8 @@ pub fn init(addr_space: ?*AddrSpace) !*Proc {
     alloc.* = .{
         .addr_space = if (addr_space) |x| x.addRef() else try AddrSpace.init(),
         .kernel_stack_top = try mem.allocKernelStack(),
-        .regs = .init()
+        .regs = .init(),
+        .files = try .init(undefined, kernel.fs.log.get(), undefined),
     };
     return alloc;
 }

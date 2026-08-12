@@ -24,6 +24,10 @@ pub const gpa = heap.allocator;
 
 pub const AddrSpace = @import("AddrSpace.zig");
 
+pub const user = @import("user.zig");
+pub const UserSlice = user.Slice;
+pub const UserSliceConst = user.SliceConst;
+
 pub const kib = 1024;
 pub const mib = 1024*kib;
 pub const gib = 1024*mib;

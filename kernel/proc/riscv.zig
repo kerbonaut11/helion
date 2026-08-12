@@ -4,9 +4,11 @@ const VirtAddr = kernel.mem.VirtAddr;
 const Proc = kernel.Proc;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
+const syscall = kernel.syscall;
 
 const num_regs = 32;
 const tp_reg_idx = 4;
+const a0_reg_idx = 10;
 
 pub fn initInterrupts() void {
     csr.set(.sstatus, 1 << @bitOffsetOf(csr.Status, "access_user_memory"));
@@ -16,7 +18,7 @@ pub fn initInterrupts() void {
 }
 
 pub const Regs = struct {
-    gp_regs: [32]usize,
+    xregs: [32]usize,
     pc: VirtAddr,
     status: csr.Status,
 
@@ -28,7 +30,7 @@ pub const Regs = struct {
     pub fn init() Regs {
         return .{
             .pc = 0,
-            .gp_regs = @splat(0),
+            .xregs = @splat(0),
             .status = csr.Status{
                 .supervisor_interrupt_enable = false,
                 .supervisor_interrupt_enable_prev = false,
@@ -52,7 +54,7 @@ export fn handler() align(4) callconv(.naked) void {
     inline for (0..32) |i| {
         if (i == tp_reg_idx) continue;
 
-        const offset = Regs.fieldOffsetTP("gp_regs") + i*@sizeOf(usize);
+        const offset = Regs.fieldOffsetTP("xregs") + i*@sizeOf(usize);
         asm volatile (
             std.fmt.comptimePrint("sd x{}, {}(tp)", .{i, offset})
         );
@@ -60,9 +62,9 @@ export fn handler() align(4) callconv(.naked) void {
 
     asm volatile (
         // store user tp
-        \\ csrr t0, sscratch
+        \\ csrrw t0, sscratch, tp
         \\ sd t0, %[offset](tp)
-        :: [offset] "i" (Regs.fieldOffsetTP("gp_regs") + tp_reg_idx*@sizeOf(usize))
+        :: [offset] "i" (Regs.fieldOffsetTP("xregs") + tp_reg_idx*@sizeOf(usize))
     );
 
     asm volatile (
@@ -74,7 +76,7 @@ export fn handler() align(4) callconv(.naked) void {
 
 }
 
-export fn handlerInner() void {
+export fn handlerInner() noreturn {
     const proc = Proc.current();
 
     const cause = csr.Cause.read();
@@ -85,11 +87,21 @@ export fn handlerInner() void {
     if (cause == .ecall_from_u_mode) proc.regs.pc += 4; 
 
     if (proc.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
+        if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
+            @panic("todo: user memory fault");
+        }
+
         std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, proc.regs.pc, csr.read(.stval)});
     }
 
     switch (cause) {
-        .ecall_from_u_mode => @panic("todo syscall"),
+        .ecall_from_u_mode => {
+            const args: [6]usize = proc.regs.xregs[a0_reg_idx+1..a0_reg_idx+7].*;
+            const num: syscall.Number = @enumFromInt(proc.regs.xregs[a0_reg_idx]);
+            proc.regs.xregs[a0_reg_idx] = syscall.do(num, args);
+            returnFromTrap();
+        },
+
         else => std.debug.panic("todo: handle {} (stval: {x})", .{cause, csr.read(.stval)})
     }
 }
@@ -107,11 +119,11 @@ pub fn returnFromTrap() noreturn {
         for (0..32) |i| {
             if (i == tp_reg_idx) continue;
 
-            const offset = Regs.fieldOffsetTP("gp_regs") + i*@sizeOf(usize);
+            const offset = Regs.fieldOffsetTP("xregs") + i*@sizeOf(usize);
             restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld x{}, {}(tp)\n", .{i, offset});
         }
 
-        const tp_offset = Regs.fieldOffsetTP("gp_regs") + tp_reg_idx*@sizeOf(usize);
+        const tp_offset = Regs.fieldOffsetTP("xregs") + tp_reg_idx*@sizeOf(usize);
         restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld tp, {}(tp)\n", .{tp_offset});
     }
 

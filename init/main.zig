@@ -1,3 +1,5 @@
+const usrlib = @import("usrlib");
+
 pub const InitHeader = extern struct {
     /// Start of mapping in virtual memory
     pub const base_addr: usize = 0x10000; 
@@ -28,6 +30,18 @@ export const header linksection(".header") = InitHeader {
     .entry = @ptrCast(&_start)
 };
 
+export var stack: [0x20000]u8 align(16) = undefined;
+
 export fn _start() callconv(.naked) noreturn {
-    @breakpoint();
+    asm volatile (
+        \\ lla sp, stack+%[stack_size]
+        \\ jal main
+        :: [stack_size] "i" (stack.len)
+    );
+}
+
+export fn main() noreturn {
+    const msg = "Hello, World!";
+    _ = usrlib.syscall(usize, .write, .{usrlib.FileDesc.stdout, msg.ptr, msg.len});
+    while (true) {}
 }

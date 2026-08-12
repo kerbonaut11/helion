@@ -3,24 +3,37 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const File = kernel.fs.File;
 
-var null_writer = std.Io.Writer.Discarding.init(&.{});
-
-var file_writer: ?File.Writer = null;
-
+/// Writer used for logging
+pub var log_writer: std.Io.Writer = .{
+    .vtable = &.{
+        .drain = logWriterDrain,
+    },
+    .buffer = &out_buf,
+};
 var out_buf: [32]u8 = undefined;
 
-/// Writer that prints to log file/console
-pub fn writer() *std.Io.Writer {
-    if (file_writer) |*w| {
-        return &w.interface;
-    } else {
-        return &null_writer.writer;
+fn logWriterDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+    var bytes_written = w.end;
+    print_func(w.buffer[0..w.end]);
+    w.end = 0;
+
+    for (data[0..data.len-1]) |str| {
+        print_func(str);
+        bytes_written += str.len;
     }
+
+    const splat_str = data[data.len-1];
+    for (0..splat) |_| print_func(splat_str);
+    bytes_written += splat*splat_str.len;
+    
+    return bytes_written;
 }
 
-pub fn setLogFile(file: *File) void {
-    file_writer = file.writer(&out_buf);
-}
+/// Function used by log_writer to print to console
+var print_func = &nullPrint;
+
+fn nullPrint(_: []const u8) void {}
+
 
 pub fn logFn(
     comptime message_level: std.log.Level,
@@ -28,19 +41,19 @@ pub fn logFn(
     comptime format: []const u8,
     args: anytype,
 ) void {
-    writer().print("{s}", .{message_level.asText()}) catch {};
-    if (scope != .default) writer.print("@{s}", .{@tagName(scope)}) catch {};
-    writer().print(": "++format++"\n", args) catch {};
-    writer().flush() catch {};
+    log_writer.print("{s}", .{message_level.asText()}) catch {};
+    if (scope != .default) log_writer.print("@{s}", .{@tagName(scope)}) catch {};
+    log_writer.print(": "++format++"\n", args) catch {};
+    log_writer.flush() catch {};
 }
 
 pub fn panicFn(msg: []const u8, return_addr: ?usize) noreturn {
     if (return_addr) |addr| {
-        writer().print("panic: {s} at 0x{x}", .{msg, addr}) catch {};
+        log_writer.print("panic: {s} at 0x{x}", .{msg, addr}) catch {};
     } else {
-        writer().print("panic: {s}", .{msg}) catch {};
+        log_writer.print("panic: {s}", .{msg}) catch {};
     }
-    writer().flush() catch {};
+    log_writer.flush() catch {};
 
     while (true) {}
 }
@@ -78,7 +91,8 @@ pub fn assertInner(ok: bool, ret_addr: usize, comptime format: []const u8, args:
 pub fn initEarlyWriter() void {
     switch (kernel.arch) {
         .riscv => {
-            setLogFile(kernel.riscv.sbi.getConsole());
+            const sbi = kernel.riscv.sbi;
+            if (sbi.extensionSupported(.console)) print_func = sbi.printStr;
         }
     }
 }

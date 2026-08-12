@@ -3,6 +3,7 @@ const Writer = std.Io.Writer;
 const kernel = @import("kernel");
 const fs = kernel.fs;
 const File = kernel.fs.File;
+const UserSliceConst = kernel.mem.UserSliceConst;
 
 const Result = extern struct {
     err: usize,
@@ -42,7 +43,7 @@ fn call(eid: EID, fid: usize, args: anytype) Result {
     return res;
 }
 
-fn extensionSupported(eid: EID) bool {
+pub fn extensionSupported(eid: EID) bool {
     return kernel.riscv.sbi.call(.base, 3, .{@intFromEnum(eid)}).res == 1;
 }
 
@@ -54,23 +55,3 @@ pub fn printStr(str: []const u8) void {
     for (str) |ch| printCh(ch);
 }
 
-
-/// Get file that prints to console
-pub fn getConsole() *File {
-    return console.addRef();
-}
-
-
-var console = File {
-    .kind = .file,
-    .vtable = &.{
-        .write = consoleFileWrite,
-    },
-    .mode_write = true,
-    .mode_read = false,
-};
-
-fn consoleFileWrite(_: *File, buf: []const u8) fs.WriteError!usize {
-    printStr(buf);
-    return buf.len;
-}

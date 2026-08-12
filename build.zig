@@ -50,12 +50,17 @@ pub fn build(b: *Build) !void {
         .arch = .riscv64,
     };
 
+    const usrlib = b.addModule("usrlib", .{
+        .root_source_file = b.path("usrlib/root.zig"),
+    });
+
     const kernel_module = b.addModule("kernel", .{
         .root_source_file = b.path("kernel/root.zig"),
         .target = config.getTarget(b),
         .pic = true,
     });
     kernel_module.addImport("kernel", kernel_module);
+    kernel_module.addImport("usrlib", usrlib);
 
     const kernel = b.addExecutable(.{
         .name = "kernel",
@@ -79,7 +84,7 @@ pub fn build(b: *Build) !void {
     b.installArtifact(kernel);
 
     const init_elf = b.addExecutable(.{
-        .name = "init",
+        .name = "init.elf",
         .root_module = b.addModule("init", .{
             .target = config.getTarget(b),
             .root_source_file = b.path("init/main.zig"),
@@ -87,6 +92,8 @@ pub fn build(b: *Build) !void {
     });
     init_elf.setLinkerScript(b.path("init/init.ld"));
     init_elf.root_module.addImport("kernel", kernel_module);
+    init_elf.root_module.addImport("usrlib", usrlib);
+    b.installArtifact(init_elf);
 
     const init = b.addObjCopy(init_elf.getEmittedBin(), .{.format = .bin});
     const install_init = b.addInstallBinFile(init.getOutput(), "init");

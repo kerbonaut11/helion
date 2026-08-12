@@ -17,6 +17,7 @@ pub const dtb = @import("dtb.zig");
 pub const fs = @import("fs/root.zig");
 pub const Proc = @import("proc/Proc.zig");
 pub const RefCount = @import("RefCount.zig");
+pub const syscall = @import("syscall.zig");
 
 pub const gpa = mem.gpa;
 
