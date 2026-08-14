@@ -91,13 +91,13 @@ pub fn mapInit(proc: *Proc) !void {
     for (load_segements) |seg| {
         const unaligned_size, const flags = seg;
         const size = mem.alignUp(unaligned_size, mem.page_size);
-        try proc.addr_space.mapTo(vaddr, paddr, size, flags);
+        try proc.addr_space.mmapFixedTo(vaddr, paddr, size, flags);
         paddr += size;
         vaddr += size;
     }
 
     const bss_size = mem.alignUp(header.bss_size, mem.page_size);
-    try proc.addr_space.map(vaddr, bss_size, .{.user = true, .write = true});
+    try proc.addr_space.mmapFixed(vaddr, bss_size, .{.user = true, .write = true});
 
     @memset(@as([*]u8, @ptrFromInt(vaddr))[0..bss_size], 0);
 

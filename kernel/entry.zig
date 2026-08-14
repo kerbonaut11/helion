@@ -67,6 +67,7 @@ fn tryInit() !noreturn {
     try dtb.parse();
     try mem.paging.initRootEntries();
     try mem.heap.init();
+    debug.testing.runTests();
 
     const init_proc = try Proc.init(null);
     try init_proc.mapInit();
