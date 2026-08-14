@@ -13,10 +13,10 @@ pub var log_writer: std.Io.Writer = .{
 var out_buf: [32]u8 = undefined;
 
 fn logWriterDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
-    var bytes_written = w.end;
-    print_func(w.buffer[0..w.end]);
+    print_func(w.buffered());
     w.end = 0;
 
+    var bytes_written: usize = 0;
     for (data[0..data.len-1]) |str| {
         print_func(str);
         bytes_written += str.len;
