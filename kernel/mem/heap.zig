@@ -114,6 +114,7 @@ fn growSizeClass(new_ptr: usize, size_class: usize) !void {
     const new_end = mem.alignUp(new_ptr, mem.page_size);
 
     try mem.kernelMap(size_class_ends[size_class], new_end-size_class_ends[size_class], .{});
+    size_class_ends[size_class] = new_end;
 }
 
 fn splitRegion(header: *Header, new_size: usize) void {
