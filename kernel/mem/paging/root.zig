@@ -3,6 +3,7 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
+const usrlib = @import("usrlib");
 
 pub const Table = @import("Table.zig");
 
@@ -34,6 +35,15 @@ pub const Flags = packed struct {
 
     /// Don't flush from TLB after switch root table
     global: bool = false,
+
+    pub fn formMemProt(prot: usrlib.MemProt) Flags {
+        return .{
+            .read = prot.read,
+            .write = prot.write,
+            .execute = prot.exec,
+            .user = true,
+        };
+    }
 };
 
 var init_tables align(page_size) = std.mem.zeroes([3]Table.Entries);

@@ -4,6 +4,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const Proc = kernel.Proc;
 const mem = kernel.mem;
+const VirtAddr = kernel.mem.VirtAddr;
 
 pub const AccesError = error{InvalidUserPtr};
 
@@ -13,6 +14,12 @@ pub fn Slice(comptime T: type) type {
 
 pub fn SliceConst(comptime T: type) type {
     return SliceGeneric(T, true);
+}
+
+/// Is user slice in lower memory
+pub fn verifyInUserMemory(addr: VirtAddr, len: usize) !void {
+    const end = std.math.add(usize, addr, len) catch return AccesError.InvalidUserPtr;
+    if (mem.isKernelAddr(addr) or mem.isKernelAddr(end)) return AccesError.InvalidUserPtr;
 }
 
 /// Slice to user memory
@@ -39,11 +46,10 @@ pub fn SliceGeneric(comptime T: type, comptime is_const: bool) type { return str
         return .{.ptr = slice.ptr[from..to]};
     }
 
-    pub fn init(addr: usize, length: usize) !@This() {
-        const end = std.math.add(usize, addr, length) catch return Error.InvalidUserPtr;
-
-        if (mem.isKernelAddr(addr) or mem.isKernelAddr(end)) return Error.InvalidUserPtr;
+    pub fn init(addr: VirtAddr, length: usize) !@This() {
+        try verifyInUserMemory(addr, length);
         if (!mem.isAligned(addr, @alignOf(T))) return Error.InvalidUserPtr;
+        if (length % @sizeOf(T) != 0) return Error.InvalidUserPtr;
 
         return .{.ptr = @as([*]T, @ptrFromInt(addr))[0..length]};
     }

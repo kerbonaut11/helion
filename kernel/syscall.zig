@@ -2,15 +2,20 @@ const std = @import("std");
 const kernel = @import("kernel");
 const fs = kernel.fs;
 const Proc = kernel.Proc;
+const mem = kernel.mem;
+const paging = kernel.mem.paging;
 const UserSliceConst = kernel.mem.UserSliceConst;
 const usrlib = @import("usrlib");
 const FileDesc = usrlib.FileDesc;
+const MemProt = usrlib.MemProt;
+const MapFlags = usrlib.MapFlags;
 
 pub const Number = usrlib.SyscallNumber;
 
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
         .write => call(write, args),
+        .mmap => call(mmap, args),
         else => @panic("todo")
     };
 }
@@ -21,6 +26,28 @@ fn write(fd: FileDesc, addr: usize, len: usize) fs.WriteError!usize  {
     const buf = try UserSliceConst(u8).init(addr, len);
 
     return try file.write(buf);
+}
+
+fn mmap(addr: usize, unaligned_len: usize, prot: MemProt, flags: MapFlags, _: FileDesc, offset: usize) !usize  {
+    const proc = Proc.current();
+    const page_flags = paging.Flags.formMemProt(prot);
+
+    _ = offset;
+
+    const len = mem.alignUp(unaligned_len, mem.page_size);
+    try mem.user.verifyInUserMemory(addr, len);
+    if (!mem.isAligned(addr, mem.page_size)) return error.InvalidArg;
+
+    if (flags.anonymous) {
+        if (flags.fixed) {
+            try proc.addr_space.mmapFixed(addr, len, page_flags);
+            return addr;
+        } else {
+            return proc.addr_space.mmap(len, null, page_flags);
+        }
+    }
+
+    @panic("todo");
 }
 
 

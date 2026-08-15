@@ -73,5 +73,5 @@ fn tryInit() !noreturn {
     try init_proc.mapInit();
     init_proc.run();
 
-    @panic("todo");
+    unreachable;
 }

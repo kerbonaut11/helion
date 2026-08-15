@@ -46,19 +46,52 @@ const arch = switch (builtin.cpu.arch) {
                 : .{.memory = true}
             );
         }
+
+        fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize) isize {
+            return asm volatile (
+                \\ ecall
+                : [ret] "={a0}" (->isize)
+                : [num] "{a0}" (num),
+                  [a0] "{a1}" (a0),
+                  [a1] "{a2}" (a1),
+                  [a2] "{a3}" (a2),
+                  [a3] "{a4}" (a3),
+                  [a4] "{a5}" (a4),
+                  [a5] "{a6}" (a5),
+                : .{.memory = true}
+            );
+        }
     },
 
     else => struct {},
 };
 
+/// Permissions for mmap
+pub const MemProt = packed struct(usize) {
+    read: bool,
+    write: bool,
+    exec: bool,
+    _pad: u61 = 0,
+};
+
+/// Flags for mmap
+pub const MapFlags = packed struct(usize) {
+    /// Not backed by fd
+    anonymous: bool,
+    /// Map at exact address
+    fixed: bool = false,
+    _pad: u62 = 0,
+};
+
 pub const SyscallNumber = enum(usize) {
     write,
+    mmap,
     _,
 };
 
-pub const FileDesc = enum(i32) {
+pub const FileDesc = enum(u32) {
     stdout = 1,
-    _,
+    invalid = std.math.maxInt(u32),
 };
 
 

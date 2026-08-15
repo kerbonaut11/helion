@@ -85,15 +85,29 @@ fn mmapFixedLockless(addr_space: *AddrSpace, virt_addr: VirtAddr, phys_addr: ?Ph
         _ = try region.split(&addr_space.regions, virt_addr+len);
     }
 
-    if (phys_addr) |paddr| {
-        try paging.map.rawMapTo(virt_addr, paddr, region.len, flags);
-    } else {
-        try paging.map.rawMap(virt_addr, region.len, flags);
-    }
-    region.state = .{ .mapped = flags };
+    try region.changeMapping(&addr_space.regions, flags, phys_addr, false);
 
     const next_phys_addr = if (phys_addr) |paddr| paddr+len else null;
     try addr_space.mmapFixedLockless(virt_addr+region.len, next_phys_addr, len-region.len, flags);
+}
+
+pub fn mmap(addr_space: *AddrSpace, len: usize, phys_addr: ?PhysAddr, flags: paging.Flags) !VirtAddr {
+    addr_space.lock.aquire();
+    defer addr_space.lock.release();
+
+    var free_list_node = addr_space.regions.free_list_head;
+    const region: *Region = while (free_list_node) |node| {
+        if (node.len >= len) break node;
+        free_list_node = node.state.free.next;
+    } else return error.OutOfMemory;
+
+    if (region.len != len) {
+        _ = try region.split(&addr_space.regions, region.addr+len);
+    }
+
+    try region.changeMapping(&addr_space.regions, flags, phys_addr, false);
+
+    return region.addr;
 }
 
 const Region = Regions.Node;
@@ -103,11 +117,16 @@ const Region = Regions.Node;
 pub const Regions = struct {
     root: ?*Node = null,
 
+    free_list_head: ?*Node = null,
+
     /// Mmaped part of memory
     /// Arranged in a binary/AVL tree
     pub const Node = struct {
         pub const State = union(enum) {
-            free,
+            free: struct{
+                prev: ?*Node = null,
+                next: ?*Node = null
+            },
             mapped: paging.Flags,
         };
 
@@ -162,12 +181,50 @@ pub const Regions = struct {
             node.children.set(direction, child);
             if (child) |c| c.parent = node;
         }
+
+        /// Make new mapping if free/change mapping
+        pub fn changeMapping(region: *Region, regions: *Regions, flags: paging.Flags, phys_addr: ?PhysAddr, allow_override: bool) !void {
+            _ = allow_override;
+            switch (region.state) {
+                .free => {
+                    regions.removeFromFreeList(region);
+                    if (phys_addr) |paddr| {
+                        try paging.map.rawMapTo(region.addr, paddr, region.len, flags);
+                    } else {
+                        try paging.map.rawMap(region.addr, region.len, flags);
+                    }
+                },
+                .mapped => @panic("todo"),
+            }
+        }
     };
 
     pub fn init() !Regions {
         var regions = Regions{};
-        _ = try regions.insert(mem.page_size, mem.gib*512, .free);
+        _ = try regions.insert(mem.page_size, mem.gib*512, .{.free = .{}});
         return regions;
+    }
+
+    fn addToFreeList(regions: *Regions, node: *Node) void {
+        if (regions.free_list_head) |head| {
+            node.state.free.prev = regions.free_list_head;
+            node.state.free.next = head.state.free.next;
+            head.state.free.next = node;
+        } else {
+            regions.free_list_head = node;
+        }
+    }
+
+    fn removeFromFreeList(regions: *Regions, node: *Node) void {
+        if (node.state.free.next) |next| {
+            next.state.free.prev = node.state.free.prev;
+        }
+
+        if (node.state.free.prev) |prev| {
+            prev.state.free.next = node.state.free.next;
+        } else {
+            regions.root = node.state.free.next;
+        }
     }
 
     /// Find 'Region' containing 'addr'
@@ -192,6 +249,7 @@ pub const Regions = struct {
             .state = state,
         };
 
+        if (state == .free) regions.addToFreeList(new);
 
         if (findInstertParent(regions, addr)) |res| {
             const parent, const dir = res;
@@ -338,7 +396,7 @@ pub const Regions = struct {
         else debug.log_writer.writeByte('\n') catch {};
 
         for (0..(depth)*4) |_| _ = debug.log_writer.writeByte(' ') catch {};
-        _ = debug.log_writer.print(" {s}--{:04}:{}\n", .{if (dir == .right) "𜸽" else "𜸛", node.addr, node.balance_factor}) catch {};
+        _ = debug.log_writer.print(" {s}--{x:04}:{}\n", .{if (dir == .right) "𜸽" else "𜸛", node.addr, node.balance_factor}) catch {};
 
         if (node.children.get(.left)) |r| debugPrint(r, depth+1, .right)
         else debug.log_writer.writeByte('\n') catch {};
@@ -354,17 +412,17 @@ pub fn testAVLTree() !void {
     var rand = std.Random.Xoroshiro128.init(5535385);
 
     for (0..0) |_| {
-        _ = try regions.insert(rand.next(), 1, .free);
+        _ = try regions.insert(rand.next(), 1, .{.free = .{}});
         _ = regions.root.?.checkAVLValid();
     }
 
     for (0..128) |i| {
-        _ = try regions.insert(i, 1, .free);
+        _ = try regions.insert(i, 1, .{.free = .{}});
         _ = regions.root.?.checkAVLValid();
     }
 
     for (0..128) |i| {
-        _ = try regions.insert(0x1000-i, 1, .free);
+        _ = try regions.insert(0x1000-i, 1, .{.free = .{}});
         _ = regions.root.?.checkAVLValid();
     }
 }
