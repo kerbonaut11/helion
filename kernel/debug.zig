@@ -102,6 +102,6 @@ pub const testing = struct {
     pub const expect = std.testing.expect;
 
     pub fn runTests() void {
-        mem.AddrSpace.testAVLTree() catch unreachable;
+        @import("AVLTree.zig").tests() catch unreachable;
     }
 };

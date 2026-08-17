@@ -40,10 +40,10 @@ fn mmap(addr: usize, unaligned_len: usize, prot: MemProt, flags: MapFlags, _: Fi
 
     if (flags.anonymous) {
         if (flags.fixed) {
-            try proc.addr_space.mmapFixed(addr, len, page_flags);
+            try proc.addr_space.mmapFixed(addr, len, .alloc, page_flags);
             return addr;
         } else {
-            return proc.addr_space.mmap(len, null, page_flags);
+            return proc.addr_space.mmap(len, .alloc, page_flags);
         }
     }
 

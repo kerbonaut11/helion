@@ -8,6 +8,8 @@ const usrlib = @import("usrlib");
 pub const Table = @import("Table.zig");
 
 pub const map = @import("map.zig");
+pub const rawMap = map.rawMap;
+pub const rawMapTo = map.rawMapTo;
 pub const kernelMapTo = map.kernelMapTo;
 pub const kernelMap = map.kernelMap;
 

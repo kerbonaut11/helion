@@ -80,8 +80,13 @@ pub fn AVLTree(
         }
     }
 
-    /// Find 'Region' containing 'addr'
-    pub fn find(tree: *Tree, key: K) ?*Node {
+    /// Find value matching key
+    pub fn find(tree: *Tree, key: K) ?*T {
+        const node = tree.findNode(key) orelse return null;
+        return &node.val;
+    }
+
+    pub fn findNode(tree: *Tree, key: K) ?*Node {
         var node = tree.root;
 
         while (node) |n| {
@@ -295,12 +300,16 @@ pub fn AVLTree(
         }
     };
 
-    fn debugPrint(node: *Node, depth: u32, dir: Direction) void {
+    pub fn valPtrToNode(val: *T) *Node {
+        return @fieldParentPtr("val", val);
+    }
+
+    pub fn debugPrint(node: *Node, depth: u32, dir: Direction) void {
         if (node.children.get(.right)) |r| debugPrint(r, depth+1, .left)
         else debug.log_writer.writeByte('\n') catch {};
 
         for (0..(depth)*4) |_| _ = debug.log_writer.writeByte(' ') catch {};
-        _ = debug.log_writer.print(" {s}--{:03}:{}\n", .{if (dir == .right) "𜸽" else "𜸛", node.val, node.balance_factor}) catch {};
+        _ = debug.log_writer.print(" {s}--{}:{}\n", .{if (dir == .right) "𜸽" else "𜸛", node.val, node.balance_factor}) catch {};
 
         if (node.children.get(.left)) |r| debugPrint(r, depth+1, .right)
         else debug.log_writer.writeByte('\n') catch {};
@@ -333,8 +342,8 @@ pub fn tests() !void {
     }
 
     for (0..254) |i| {
-        tree.delete(tree.find(@intCast(i)).?);
-        debug.assert(tree.find(@intCast(i)) == null);
+        tree.delete(tree.findNode(@intCast(i)).?);
+        debug.assert(tree.findNode(@intCast(i)) == null);
         _ = tree.root.?.checkAVLValid();
     }
 }
