@@ -7,6 +7,7 @@ const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
 const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
+const File = kernel.fs.File;
 const mem = kernel.mem;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
@@ -23,6 +24,8 @@ pub const Mapping = struct {
         fixed_addr: PhysAddr,
         /// Map to newly alloced pages, mapping is not physically contigous
         alloc,
+        /// Mapping backed by file at offset, owning refrence
+        file: struct{*File, u64},
     };
 
     /// What is mapped/what mapping points to
@@ -37,7 +40,7 @@ pub const Mapping = struct {
     flags: paging.Flags,
     backing: Backing,
 
-    pub fn init(addr: VirtAddr, len: usize, source: Source, flags: paging.Flags) !Mapping {
+    pub fn init(addr_space: *AddrSpace, addr: VirtAddr, len: usize, source: Source, flags: paging.Flags) !Mapping {
         const backing: Backing = switch (source) {
             .fixed_addr => |paddr| blk: {
                 try mem.paging.rawMapTo(addr, paddr, len, flags);
@@ -47,6 +50,10 @@ pub const Mapping = struct {
                 try mem.paging.rawMap(addr, len, flags);
                 break :blk Backing.owned;
             },
+            .file => |src| blk: {
+                const file, const offset = src;
+                break :blk try file.map(addr_space, addr, len, offset, flags);
+            } 
         };
 
         return .{.addr = addr, .len = len, .flags = flags, .backing = backing};
@@ -151,7 +158,7 @@ pub fn mapTo(addr_space: *AddrSpace, virt_addr: VirtAddr, phys_addr: PhysAddr, l
 pub fn mmapFixed(addr_space: *AddrSpace, addr: VirtAddr, len: usize, source: Mapping.Source, flags: paging.Flags) !void {
     try addr_space.makeSpace(addr, len, false);
 
-    const mapping = try Mapping.init(addr, len, source, flags);
+    const mapping = try Mapping.init(addr_space, addr, len, source, flags);
     _ = try addr_space.mappings.insert(mapping, addr);
 }
 
@@ -160,7 +167,7 @@ pub fn mmap(addr_space: *AddrSpace, len: usize, source: Mapping.Source, flags: p
     defer addr_space.lock.release();
 
     const addr = try allocMapping(addr_space, len);
-    const mapping = try Mapping.init(addr, len, source, flags);
+    const mapping = try Mapping.init(addr_space, addr, len, source, flags);
     _ = try addr_space.mappings.insert(mapping, addr);
 
     return addr;

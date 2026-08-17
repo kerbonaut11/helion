@@ -1,6 +1,10 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const fs = kernel.fs;
+const paging = kernel.mem.paging;
+const AddrSpace = kernel.mem.AddrSpace;
+const Mapping= kernel.mem.AddrSpace.Mapping;
+const VirtAddr = kernel.mem.VirtAddr;
 const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
 const UserSlice = kernel.mem.UserSlice;
@@ -10,7 +14,8 @@ const File = @This();
 pub const VTable = struct {
     read:  *const fn(*File, UserSlice(u8)) fs.ReadError!usize = unsupportedRead,
     write: *const fn(*File, UserSliceConst(u8)) fs.WriteError!usize = unsupportedWrite,
-    open: *const fn(*File, path: UserSliceConst(u8), fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
+    open:  *const fn(*File, path: UserSliceConst(u8), fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
+    map:   *const fn(*File, *AddrSpace, VirtAddr, len: usize, offset: u64, paging.Flags) fs.MapError!Mapping.Backing = unsupportedMMap,
 };
 
 pub const Kind = enum {
@@ -56,6 +61,13 @@ pub fn open(file: *File, path: UserSliceConst(u8), options: fs.OpenOptions) fs.O
     return try file.vtable.open(file, path, options);
 }
 
+pub fn map(file: *File, addr_space: *AddrSpace, addr: VirtAddr, len: usize, offset: u64, flags: paging.Flags) fs.MapError!Mapping.Backing {
+    if (flags.read and !file.mode_read) return fs.MapError.NotOpenForReading;
+    if (flags.write and !file.mode_write) return fs.MapError.NotOpenForWriting;
+
+    return file.vtable.map(file, addr_space, addr, len, offset, flags);
+}
+
 fn unsupportedRead(_: *File, _: UserSlice(u8)) fs.ReadError!usize {
     @panic("this file should never be open for reading");
 }
@@ -67,6 +79,10 @@ fn unsupportedWrite(_: *File, _: UserSliceConst(u8)) fs.WriteError!usize {
 
 fn unsupportedOpen(_: *File, _: UserSliceConst(u8), _: fs.OpenOptions) fs.OpenError!*fs.File {
     @panic("this is file a file but has kind == .dir");
+}
+
+pub fn unsupportedMMap(_: *File, _: *AddrSpace, _: VirtAddr, _: usize, _: u64, _: paging.Flags) fs.MapError!Mapping.Backing {
+    return fs.MapError.MapUnsupported;
 }
  
 

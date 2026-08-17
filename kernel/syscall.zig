@@ -4,6 +4,7 @@ const fs = kernel.fs;
 const Proc = kernel.Proc;
 const mem = kernel.mem;
 const paging = kernel.mem.paging;
+const MappingSource = kernel.mem.AddrSpace.Mapping.Source;
 const UserSliceConst = kernel.mem.UserSliceConst;
 const usrlib = @import("usrlib");
 const FileDesc = usrlib.FileDesc;
@@ -28,26 +29,29 @@ fn write(fd: FileDesc, addr: usize, len: usize) fs.WriteError!usize  {
     return try file.write(buf);
 }
 
-fn mmap(addr: usize, unaligned_len: usize, prot: MemProt, flags: MapFlags, _: FileDesc, offset: usize) !usize  {
+fn mmap(addr: usize, unaligned_len: usize, prot: MemProt, flags: MapFlags, fd: FileDesc, offset: u64) !usize  {
     const proc = Proc.current();
     const page_flags = paging.Flags.formMemProt(prot);
-
-    _ = offset;
 
     const len = mem.alignUp(unaligned_len, mem.page_size);
     try mem.user.verifyInUserMemory(addr, len);
     if (!mem.isAligned(addr, mem.page_size)) return error.InvalidArg;
 
-    if (flags.anonymous) {
-        if (flags.fixed) {
-            try proc.addr_space.mmapFixed(addr, len, .alloc, page_flags);
-            return addr;
-        } else {
-            return proc.addr_space.mmap(len, .alloc, page_flags);
-        }
+    const source = if (flags.anonymous)
+        MappingSource.alloc 
+    else 
+        MappingSource{.file = .{
+            (try proc.files.get(fd)).addRef(),
+            offset,
+        }};
+
+    if (flags.fixed) {
+        try proc.addr_space.mmapFixed(addr, len, source, page_flags);
+        return addr;
+    } else {
+        return proc.addr_space.mmap(len, source, page_flags);
     }
 
-    @panic("todo");
 }
 
 

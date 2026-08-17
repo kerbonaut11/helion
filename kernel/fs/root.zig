@@ -23,6 +23,13 @@ pub const ReadError = error {
     NotOpenForReading,
 } || mem.user.AccesError;
 
+pub const MapError = error {
+    BadFD,
+    NotOpenForReading,
+    NotOpenForWriting,
+    MapUnsupported,
+} || mem.user.AccesError;
+
 pub const OpenOptions = packed struct(usize) {
     /// Open file must be a directory or create a directory
     dir: bool = false,
