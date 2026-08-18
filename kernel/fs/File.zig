@@ -14,7 +14,7 @@ const File = @This();
 pub const VTable = struct {
     read:  *const fn(*File, UserSlice(u8)) fs.ReadError!usize = unsupportedRead,
     write: *const fn(*File, UserSliceConst(u8)) fs.WriteError!usize = unsupportedWrite,
-    open:  *const fn(*File, path: UserSliceConst(u8), fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
+    open:  *const fn(*File, path: []const u8, fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
     map:   *const fn(*File, *AddrSpace, VirtAddr, len: usize, offset: u64, paging.Flags) fs.MapError!Mapping.Backing = unsupportedMMap,
 };
 
@@ -31,16 +31,25 @@ lock: Mutex = .{},
 vtable: *const VTable,
 offset: u64 = 0,
 
-/// Open for reading
-mode_read: bool = false,
-/// Open for writing
-mode_write: bool = false,
+flags: Flags,
 
 pub const addRef = RefCount.addRefFn(File);
 pub const releaseRef = RefCount.releaseRefFn(File);
 
+pub const Flags = packed struct {
+    read: bool,
+    write: bool,
+
+    pub fn init(options: fs.OpenOptions) Flags {
+        return .{
+            .read = options.read,
+            .write = options.write,
+        };
+    }
+};
+
 pub fn read(file: *File, buf: UserSlice(u8)) fs.ReadError!usize {
-    if (!file.mode_read) return fs.ReadError.NotOpenForReading;
+    if (!file.flags.read) return fs.ReadError.NotOpenForReading;
 
     const bytes_read = try file.vtable.read(file, buf);
     file.offset += bytes_read;
@@ -48,22 +57,22 @@ pub fn read(file: *File, buf: UserSlice(u8)) fs.ReadError!usize {
 }
 
 pub fn write(file: *File, buf: UserSliceConst(u8)) fs.WriteError!usize {
-    if (!file.mode_write) return fs.WriteError.NotOpenForWriting;
+    if (!file.flags.write) return fs.WriteError.NotOpenForWriting;
 
     const bytes_written = try file.vtable.write(file, buf);
     file.offset += bytes_written;
     return bytes_written;
 }
 
-pub fn open(file: *File, path: UserSliceConst(u8), options: fs.OpenOptions) fs.OpenError!*File {
+pub fn open(file: *File, path: []const u8, options: fs.OpenOptions) fs.OpenError!*File {
     if (file.kind != .dir) return fs.OpenError.IsNotDir; 
 
     return try file.vtable.open(file, path, options);
 }
 
 pub fn map(file: *File, addr_space: *AddrSpace, addr: VirtAddr, len: usize, offset: u64, flags: paging.Flags) fs.MapError!Mapping.Backing {
-    if (flags.read and !file.mode_read) return fs.MapError.NotOpenForReading;
-    if (flags.write and !file.mode_write) return fs.MapError.NotOpenForWriting;
+    if (flags.read and !file.flags.read) return fs.MapError.NotOpenForReading;
+    if (flags.write and !file.flags.write) return fs.MapError.NotOpenForWriting;
 
     return file.vtable.map(file, addr_space, addr, len, offset, flags);
 }
@@ -77,7 +86,7 @@ fn unsupportedWrite(_: *File, _: UserSliceConst(u8)) fs.WriteError!usize {
     @panic("this file should never be open for writing");
 }
 
-fn unsupportedOpen(_: *File, _: UserSliceConst(u8), _: fs.OpenOptions) fs.OpenError!*fs.File {
+fn unsupportedOpen(_: *File, _: []const u8, _: fs.OpenOptions) fs.OpenError!*fs.File {
     @panic("this is file a file but has kind == .dir");
 }
 

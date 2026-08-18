@@ -31,6 +31,8 @@ pub const Mapping = struct {
     /// What is mapped/what mapping points to
     pub const Backing = union(enum) {
         owned,
+        /// No owned contigous physical memory
+        fixed_phys: PhysAddr,
     };
 
     /// Page-aligned beginnig of mapping.
@@ -44,7 +46,7 @@ pub const Mapping = struct {
         const backing: Backing = switch (source) {
             .fixed_addr => |paddr| blk: {
                 try mem.paging.rawMapTo(addr, paddr, len, flags);
-                break :blk Backing.owned;
+                break :blk .{.fixed_phys = paddr};
             },
             .alloc => blk: {
                 try mem.paging.rawMap(addr, len, flags);

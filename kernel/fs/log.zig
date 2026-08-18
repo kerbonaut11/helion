@@ -6,10 +6,10 @@ const UserSliceConst = kernel.mem.UserSliceConst;
 
 var instance = File {
     .kind = .file,
-    .mode_write = true,
     .vtable = &.{
         .write = write,
     },
+    .flags = .{.read = true, .write = true}
 };
 
 fn write(file: *File, buf: UserSliceConst(u8)) fs.WriteError!usize {

@@ -41,7 +41,7 @@ pub fn init(addr_space: ?*AddrSpace) !*Proc {
         .addr_space = if (addr_space) |x| x.addRef() else try AddrSpace.init(),
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
-        .files = try .init(undefined, kernel.fs.log.get(), undefined),
+        .files = try .init(try kernel.dtb.DeviceFile.init(.{.read = true}), kernel.fs.log.get(), undefined),
     };
     return alloc;
 }
@@ -102,8 +102,6 @@ pub fn mapInit(proc: *Proc) !void {
     @memset(@as([*]u8, @ptrFromInt(vaddr))[0..bss_size], 0);
 
     proc.regs.pc = header.entry;
-
-    @TypeOf(proc.addr_space.mappings).debugPrint(proc.addr_space.mappings.root.?, 0, .left);
 }
 
 pub fn makeCurrent(proc: *Proc) void {

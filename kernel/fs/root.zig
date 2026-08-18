@@ -2,6 +2,8 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 
+pub const Dev = @import("Dev.zig");
+
 pub const log = @import("log.zig");
 pub const path = @import("path.zig");
 
@@ -25,10 +27,11 @@ pub const ReadError = error {
 
 pub const MapError = error {
     BadFD,
+    InvalidParam,
     NotOpenForReading,
     NotOpenForWriting,
     MapUnsupported,
-} || mem.user.AccesError;
+} || mem.user.AccesError || std.mem.Allocator.Error;
 
 pub const OpenOptions = packed struct(usize) {
     /// Open file must be a directory or create a directory

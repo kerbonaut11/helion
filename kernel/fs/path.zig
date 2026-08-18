@@ -1,5 +1,7 @@
 const std = @import("std");
 
+pub const max_len = 1024;
+
 pub const sep: u8 = '/';
 pub const sep_str: []const u8 = "/";
 
@@ -32,6 +34,10 @@ pub const Iterator = struct {
             .path = path,
             .idx = 0,
         };
+    }
+
+    pub fn remaining(it: *Iterator) []const u8 {
+        return it.path[it.idx..];
     }
 
     pub fn next(it: *Iterator) !?Component {
