@@ -70,6 +70,7 @@ fn tryInit() !noreturn {
     debug.testing.runTests();
 
     const init_proc = try Proc.init(null);
+    init_proc.cpu.raw = try kernel.Cpu.init();
     try init_proc.mapInit();
     init_proc.run();
 

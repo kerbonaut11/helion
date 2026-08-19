@@ -10,12 +10,16 @@ const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
 const riscv = kernel.riscv;
+const Cpu = kernel.Cpu;
+const Atomic = kernel.sync.Atomic;
 const Files = @import("Files.zig");
 const Proc = @This();
 
 pub const arch = switch (kernel.arch) {
     .riscv => @import("riscv.zig"),
 };
+
+pub const schedule = @import("schedule.zig");
 
 /// Register values at last trap
 /// Has pc: VirtAddr field containing source address of trap
@@ -32,6 +36,9 @@ files: *Files,
 
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
+
+/// CPU the process runs on
+cpu: Atomic(?*Cpu) = .init(null),
 
 /// Create new process
 /// if 'addr_space' is null create a new 'AddrSpace'
