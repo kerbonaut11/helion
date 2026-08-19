@@ -45,11 +45,11 @@ pub const Mapping = struct {
     pub fn init(addr_space: *AddrSpace, addr: VirtAddr, len: usize, source: Source, flags: paging.Flags) !Mapping {
         const backing: Backing = switch (source) {
             .fixed_addr => |paddr| blk: {
-                try mem.paging.rawMapTo(addr, paddr, len, flags);
+                try addr_space.rawMapTo(addr, paddr, len, flags);
                 break :blk .{.fixed_phys = paddr};
             },
             .alloc => blk: {
-                try mem.paging.rawMap(addr, len, flags);
+                try addr_space.rawMap(addr, len, flags);
                 break :blk Backing.owned;
             },
             .file => |src| blk: {
@@ -222,3 +222,22 @@ fn allocMappingRec(free: *FreeSpans, node: *FreeSpans.Node, len: usize) ?usize {
 
     return null;
 }
+
+/// Raw map using root table of addr_space
+/// Lock is required
+/// Mappings is not affected
+pub fn rawMapTo(addr_space: *AddrSpace, virt_addr: VirtAddr, phys_addr: PhysAddr, len: usize, flags: paging.Flags) !void {
+    debug.assert(!mem.isKernelAddr(virt_addr));
+    debug.assert(flags.user);
+
+    try mem.paging.rawMapTo(addr_space.root_table, virt_addr, phys_addr, len, flags);
+}
+
+/// See 'rawMapTo'
+pub fn rawMap(addr_space: *AddrSpace, virt_addr: VirtAddr, len: usize, flags: paging.Flags) !void {
+    debug.assert(!mem.isKernelAddr(virt_addr));
+    debug.assert(flags.user);
+
+    try mem.paging.rawMap(addr_space.root_table, virt_addr, len, flags);
+}
+

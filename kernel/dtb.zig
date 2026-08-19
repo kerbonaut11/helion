@@ -287,14 +287,14 @@ pub const DeviceFile = struct {
     }
 
     pub fn map(
-        _: *File, _: *AddrSpace,
+        _: *File, addr_space: *AddrSpace,
         addr: usize, len: usize, offset: usize, flags: paging.Flags
     ) fs.MapError!Mapping.Backing {
         if (offset != 0) return fs.MapError.InvalidParam;
 
         kernel.debug.assertAligned(dtb_addr, mem.page_size);
 
-        try paging.rawMapTo(addr, dtb_addr, len, flags);
+        try addr_space.rawMapTo(addr, dtb_addr, len, flags);
 
         return .{.fixed_phys = addr};
     }
