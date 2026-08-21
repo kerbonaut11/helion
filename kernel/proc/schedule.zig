@@ -1,5 +1,6 @@
 const std = @import("std");
 const kernel = @import("kernel");
+const gpa = kernel.gpa;
 const Mutex = kernel.sync.Mutex;
 const Proc = kernel.Proc;
 
@@ -27,4 +28,11 @@ pub fn switchProc() void {
     lock.release();
 
     Proc.arch.returnFromTrap();
+}
+
+pub fn addProc(proc: *Proc) !void {
+    lock.aquire();
+    defer lock.release();
+
+    try proc_list.append(gpa, proc);
 }

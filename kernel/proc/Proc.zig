@@ -1,6 +1,7 @@
 //! Represents a user space thread
 
 const std = @import("std");
+const usrlib = @import("usrlib");
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const AddrSpace = kernel.mem.AddrSpace;
@@ -9,6 +10,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
+const fs = kernel.fs;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Atomic = kernel.sync.Atomic;
@@ -41,16 +43,23 @@ user_memory_fault: bool = false,
 cpu: Atomic(?*Cpu) = .init(null),
 
 /// Create new process
-/// if 'addr_space' is null create a new 'AddrSpace'
-pub fn init(addr_space: ?*AddrSpace) !*Proc {
-    const alloc = try gpa.create(Proc);
-    alloc.* = .{
-        .addr_space = if (addr_space) |x| x.addRef() else try AddrSpace.init(),
+/// Creates new AddrSpace or Files if null
+pub fn init(inherited_addr_space: ?*AddrSpace, inherited_files: ?*Files) !*Proc {
+    const proc = try gpa.create(Proc);
+
+    const addr_space = if (inherited_addr_space) |x| x.addRef() else try AddrSpace.init();
+    const files = if (inherited_files) |x| x.addRef() else try Files.init();
+
+    proc.* = .{
+        .addr_space = addr_space,
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
-        .files = try .init(try kernel.dtb.DeviceFile.init(.{.read = true}), kernel.fs.log.get(), undefined),
+        .files = files,
     };
-    return alloc;
+
+    try schedule.addProc(proc);
+
+    return proc;
 }
 
 pub fn run(proc: *Proc) noreturn {
@@ -59,27 +68,24 @@ pub fn run(proc: *Proc) noreturn {
     arch.returnFromTrap();
 }
 
-/// Header of init executable.
-/// Segments are page aligned and right after each other in the file and memory
-/// so only sizes are needed.
-pub const InitHeader = extern struct {
-    /// Start of mapping in virtual memory
-    pub const base_addr: VirtAddr = 0x10000; 
+pub fn spawnInitProc() !*Proc {
+    const proc = try Proc.init(null ,null);
 
-    pub const magic_val: u32 = @bitCast(@as([4]u8, "init".*));
+    try proc.mapInit();
 
-    magic: u32 = magic_val,
+    proc.cpu.raw = try Cpu.init();
 
-    text_size: usize,
-    ro_data_size: usize,
-    data_size: usize,
-    bss_size: usize,
+    const log_file = try fs.log.initFile(.{.write = true, .read = false});
+    try proc.files.set(.stdout, log_file.addRef());
+    try proc.files.set(.stderr, log_file);
 
-    entry: VirtAddr,
-};
+    return proc;
+}
 
 /// Map init executable to memory
-pub fn mapInit(proc: *Proc) !void {
+fn mapInit(proc: *Proc) !void {
+    const InitHeader = usrlib.InitHeader;
+
     proc.makeCurrent();
 
     var paddr = mem.init_paddr orelse return error.InitNotFound;
@@ -90,9 +96,9 @@ pub fn mapInit(proc: *Proc) !void {
     var vaddr = InitHeader.base_addr;
 
     const load_segements = [_]struct{usize, paging.Flags} {
-        .{header.text_size,    .{.user = true, .execute = true, .write = false}},
-        .{header.ro_data_size, .{.user = true, .write = false}},
-        .{header.data_size,    .{.user = true}},
+        .{@intFromPtr(header.text_size),    .{.user = true, .execute = true, .write = false}},
+        .{@intFromPtr(header.ro_data_size), .{.user = true, .write = false}},
+        .{@intFromPtr(header.data_size),    .{.user = true}},
     };
 
     for (load_segements) |seg| {
@@ -103,12 +109,12 @@ pub fn mapInit(proc: *Proc) !void {
         vaddr += size;
     }
 
-    const bss_size = mem.alignUp(header.bss_size, mem.page_size);
+    const bss_size = mem.alignUp(@intFromPtr(header.bss_size), mem.page_size);
     try proc.addr_space.mmapFixed(vaddr, bss_size, .alloc, .{.user = true, .write = true});
 
     @memset(@as([*]u8, @ptrFromInt(vaddr))[0..bss_size], 0);
 
-    proc.regs.pc = header.entry;
+    proc.regs.pc = @intFromPtr(header.entry);
 }
 
 pub fn makeCurrent(proc: *Proc) void {

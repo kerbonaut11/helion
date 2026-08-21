@@ -89,10 +89,35 @@ pub const SyscallNumber = enum(usize) {
     _,
 };
 
-pub const FileDesc = enum(u32) {
+pub const FileDesc = enum(i32) {
+    stdin = 0,
     stdout = 1,
-    invalid = std.math.maxInt(u32),
+    stderr = 2,
+    invalid = -1,
+    _,
 };
+
+
+/// Header of init executable.
+/// Segments are page aligned and right after each other in the file and memory
+/// so only sizes are needed.
+/// Sizes need to be encoded as pointers because they are provided by linker
+pub const InitHeader = extern struct {
+    /// Start of mapping in virtual memory
+    pub const base_addr: usize = 0x10000; 
+
+    pub const magic_val: u32 = @bitCast(@as([4]u8, "init".*));
+
+    magic: u32 = magic_val,
+
+    text_size: *const anyopaque,
+    ro_data_size: *const anyopaque,
+    data_size: *const anyopaque,
+    bss_size: *const anyopaque,
+
+    entry: *const anyopaque,
+};
+
 
 
 pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {

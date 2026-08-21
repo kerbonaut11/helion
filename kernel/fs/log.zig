@@ -1,16 +1,25 @@
 const kernel = @import("kernel");
 const fs = kernel.fs;
 const debug = kernel.debug;
+const gpa = kernel.gpa;
 const File = kernel.fs.File;
 const UserSliceConst = kernel.mem.UserSliceConst;
 
-var instance = File {
-    .kind = .file,
-    .vtable = &.{
-        .write = write,
-    },
-    .flags = .{.read = true, .write = true}
-};
+/// Get file/tty used for logging
+pub fn initFile(options: fs.OpenOptions) fs.OpenError!*File {
+    if (options.read) return fs.OpenError.AccessDenied;
+
+    const file = try gpa.create(File);
+    file.* = .{
+        .kind = .file,
+        .vtable = &.{
+            .write = write,
+        },
+        .flags = .init(options),
+    };
+
+    return file;
+}
 
 fn write(file: *File, buf: UserSliceConst(u8)) fs.WriteError!usize {
     _ = file;
@@ -22,9 +31,4 @@ fn write(file: *File, buf: UserSliceConst(u8)) fs.WriteError!usize {
     debug.log_writer.flush() catch {};
 
     return buf.len();
-}
-
-/// Get file/tty used for logging
-pub fn get() *File {
-    return instance.addRef();
 }

@@ -51,8 +51,14 @@ fn mmap(addr: usize, unaligned_len: usize, prot: MemProt, flags: MapFlags, fd: F
     } else {
         return proc.addr_space.mmap(len, source, page_flags);
     }
-
 }
+
+fn spawn() void {
+    const parent = Proc.current();
+
+    Proc.init(parent.addr_space);
+}
+
 
 
 pub inline fn call(comptime f: anytype, params: [6]usize) usize {

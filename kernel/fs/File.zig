@@ -48,6 +48,11 @@ pub const Flags = packed struct {
     }
 };
 
+/// Close file
+pub fn deinit(_: *File) void {
+    @panic("todo");
+}
+
 pub fn read(file: *File, buf: UserSlice(u8)) fs.ReadError!usize {
     if (!file.flags.read) return fs.ReadError.NotOpenForReading;
 
@@ -94,56 +99,6 @@ pub fn unsupportedMMap(_: *File, _: *AddrSpace, _: VirtAddr, _: usize, _: u64, _
     return fs.MapError.MapUnsupported;
 }
  
-
-pub const Writer = struct {
-    interface: std.Io.Writer,
-    file: *File,
-    err: ?fs.WriteError,
-
-    fn drain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
-        const self = @as(*Writer, @fieldParentPtr("interface", w));
-
-        const start_offset = self.file.offset;
-
-        write: {
-            if (!try self.write(w.buffered())) break :write;
-
-            for (data[0..data.len-1]) |buf| {
-                if (!try self.write(buf)) break :write;
-            }
-
-            for (0..splat) |_| {
-                if (!try self.write(data[data.len-1])) break :write;
-            }
-        }
-
-        const bytes_writen = self.file.offset - start_offset;
-        w.end -|= bytes_writen;
-
-        return bytes_writen;
-    }
-
-    fn write(self: *Writer, buf: []const u8) std.Io.Writer.Error!bool {
-        const bytes_writen = self.file.write(.{.ptr = buf}) catch |err| {
-            self.err = err;
-            return error.WriteFailed;
-        };
-        return bytes_writen == buf.len;
-    }
-};
-
-pub fn writer(file: *File, buf: []u8) Writer {
-    return .{
-        .interface = .{
-            .buffer = buf,
-            .vtable = &.{
-                .drain = Writer.drain,
-            },
-        },
-        .file = file,
-        .err = null,
-    };
-}
 
 /// Upcasts pointer to file to pointer to implementation with field 'interface: File'
 pub fn upcast(file: *File, comptime T: type) *T {

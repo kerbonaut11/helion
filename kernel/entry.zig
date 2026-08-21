@@ -69,9 +69,7 @@ fn tryInit() !noreturn {
     try mem.heap.init();
     debug.testing.runTests();
 
-    const init_proc = try Proc.init(null);
-    init_proc.cpu.raw = try kernel.Cpu.init();
-    try init_proc.mapInit();
+    const init_proc = try Proc.spawnInitProc();
     init_proc.run();
 
     unreachable;
