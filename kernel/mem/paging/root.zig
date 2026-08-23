@@ -2,6 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
+const PhysAddr = kernel.mem.PhysAddr;
 const VirtAddr = kernel.mem.VirtAddr;
 const usrlib = @import("usrlib");
 
@@ -38,11 +39,11 @@ pub const Flags = packed struct {
     /// Don't flush from TLB after switch root table
     global: bool = false,
 
-    pub fn formMemProt(prot: usrlib.MemProt) Flags {
+    pub fn formMapFlags(flags: usrlib.MapFlags) Flags {
         return .{
-            .read = prot.read,
-            .write = prot.write,
-            .execute = prot.exec,
+            .read = flags.read,
+            .write = flags.write,
+            .execute = flags.exec,
             .user = true,
         };
     }
@@ -108,4 +109,29 @@ pub const VirtAddrPart = u9;
 /// Returns part of virtual address used to index page table at a level
 pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
     return @truncate(addr >> page_shift >> (level*@bitSizeOf(VirtAddrPart)));
+}
+
+/// Convert virtual to physical address based on mapping from root 
+pub fn virtToPhys(root: Table, addr: VirtAddr) ?struct{PhysAddr, Flags} {
+    debug.assertAligned(addr, mem.page_size);
+
+    var table = root;
+
+    var level: u4 = num_layers-1;
+    while (true) {
+        const idx = virtAddrPart(addr, level);
+        const entry = table.entries[idx];
+
+        if (entry.getAddr()) |paddr| {
+            return .{paddr, entry.getFlags()};
+        }
+
+        if (entry.getTable()) |child_table| {
+            table = child_table;
+            level -= 1;
+            continue;
+        }
+
+        return null;
+    }
 }

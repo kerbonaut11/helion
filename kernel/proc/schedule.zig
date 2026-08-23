@@ -19,6 +19,8 @@ pub fn switchProc() void {
     while (true) {
         const proc = proc_list.items[next_idx];
 
+        next_idx = (next_idx+1) % proc_list.items.len;
+
         if (proc.cpu.cmpxchgStrong(null, cpu, .monotonic, .monotonic) == null) {
             Proc.makeCurrent(proc);
             break;

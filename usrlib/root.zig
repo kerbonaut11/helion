@@ -47,6 +47,19 @@ const arch = switch (builtin.cpu.arch) {
             );
         }
 
+        fn syscall4(num: usize, a0: usize, a1: usize, a2: usize, a3: usize) isize {
+            return asm volatile (
+                \\ ecall
+                : [ret] "={a0}" (->isize)
+                : [num] "{a0}" (num),
+                  [a0] "{a1}" (a0),
+                  [a1] "{a2}" (a1),
+                  [a2] "{a3}" (a2),
+                  [a3] "{a4}" (a3),
+                : .{.memory = true}
+            );
+        }
+
         fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize) isize {
             return asm volatile (
                 \\ ecall
@@ -66,23 +79,6 @@ const arch = switch (builtin.cpu.arch) {
     else => struct {},
 };
 
-/// Permissions for mmap
-pub const MemProt = packed struct(usize) {
-    read: bool,
-    write: bool,
-    exec: bool,
-    _pad: u61 = 0,
-};
-
-/// Flags for mmap
-pub const MapFlags = packed struct(usize) {
-    /// Not backed by fd
-    anonymous: bool,
-    /// Map at exact address
-    fixed: bool = false,
-    _pad: u62 = 0,
-};
-
 pub const SyscallNumber = enum(usize) {
     write,
     mmap,
@@ -94,6 +90,11 @@ pub const FileDesc = enum(i32) {
     stdout = 1,
     stderr = 2,
     invalid = -1,
+    _,
+};
+
+pub const AddressSpaceId = enum(i32) {
+    self = std.math.minInt(i32),
     _,
 };
 
@@ -129,7 +130,7 @@ pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {
 
     inline for (0..num_args) |i| {
         raw_args[i+1] = switch (@typeInfo(@TypeOf(args[i]))) {
-            .@"enum" => @intFromEnum(args[i]),
+            .@"enum" => |e| if (e.tag_type == i32) @bitCast(@as(i64, @intFromEnum(args[i]))) else @enumFromInt(args[i]), 
             .pointer => @intFromPtr(args[i]),
             else => @bitCast(args[i]),
         };
@@ -140,4 +141,25 @@ pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {
     return switch (@typeInfo(T)) {
         else => @bitCast(res)
     };
+}
+
+
+/// Flags for mmap
+pub const MapFlags = packed struct(usize) {
+    read: bool = true,
+    write: bool = false,
+    exec: bool = false,
+
+    /// Map at exact address
+    fixed: bool = false,
+
+    _pad: u60 = 0,
+};
+
+pub fn write(fd: FileDesc, bytes: []const u8) isize {
+    return syscall(isize, .write, .{fd, bytes.ptr, bytes.len});
+}
+
+pub fn mmap(addrspace_id: AddressSpaceId, addr: *anyopaque, size: usize, flags: MapFlags) isize {
+    return syscall(isize, .mmap, .{addrspace_id, addr, size, flags});
 }

@@ -41,7 +41,8 @@ export fn _start() callconv(.naked) noreturn {
 }
 
 export fn main() noreturn {
-    const msg = "Hello, World!";
-    _ = usrlib.syscall(usize, .write, .{usrlib.FileDesc.stdout, msg.ptr, msg.len});
+    _ = usrlib.write(.stdout, "Hello, World!\n");
+    _ = usrlib.mmap(@enumFromInt(0), undefined, 0x1000, .{.write = true, .fixed = false});
+
     while (true) {}
 }

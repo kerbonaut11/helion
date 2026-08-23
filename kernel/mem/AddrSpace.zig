@@ -13,7 +13,7 @@ const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
 const PhysAddr = kernel.mem.PhysAddr;
 const AddrSpace = @This();
-
+const usrlib = @import("usrlib");
 
 pub const Mappings = kernel.AVLTree(Mapping, VirtAddr, Mapping.compare);
 
@@ -101,14 +101,26 @@ const FreeSpan = struct {
     }
 };
 
+var by_id_lock = Mutex{};
+var by_id = kernel.HandleList(AddrSpace, Id).empty;
+
 const FreeSpans = kernel.AVLTree(FreeSpan, VirtAddr, FreeSpan.compare);
 
 ref_count: RefCount = .{},
 lock: Mutex = .{},
+id: Id,
 root_table: Table,
 mappings: Mappings,
 /// umapped addresses
 free: FreeSpans,
+
+const Id = usrlib.AddressSpaceId;
+
+pub fn byId(id: Id) !*AddrSpace {
+    by_id_lock.aquire();
+    defer by_id_lock.release();
+    return by_id.get(id) orelse return error.BadAddrspaceId; 
+}
 
 pub fn init() !*AddrSpace {
     const new_root = try Table.alloc();
@@ -116,7 +128,13 @@ pub fn init() !*AddrSpace {
     @memcpy(new_root.entries[Table.entry_count/2..], Table.getRoot().entries[Table.entry_count/2..]);
 
     const addr_space = try gpa.create(AddrSpace);
+
+    by_id_lock.aquire();
+    const id = try by_id.alloc(addr_space);
+    by_id_lock.release();
+
     addr_space.* = .{
+        .id = id,
         .root_table = new_root,
         .mappings = .init(gpa),
         .free= .init(gpa),

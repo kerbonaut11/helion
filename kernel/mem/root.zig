@@ -71,7 +71,7 @@ pub const VirtAddr = usize;
 pub const PhysAddr = usize;
 
 /// Convert virtual to physical address
-pub fn virtToPhys(ptr: anytype) PhysAddr {
+pub fn virtToPhys(ptr: anytype) ?PhysAddr {
     const addr = @intFromPtr(ptr);
 
     // Address in kernel Image
@@ -79,7 +79,9 @@ pub fn virtToPhys(ptr: anytype) PhysAddr {
         return addr-symbolAddr("kernel_start");
     }
 
-    @panic("todo");
+    const paddr, _ = paging.virtToPhys(paging.Table.getRoot(), addr) orelse return null;
+
+    return paddr;
 }
 
 /// Convert physical to virtual address

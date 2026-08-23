@@ -50,3 +50,9 @@ pub fn getTable(entry: Entry) ?Table {
     if (!entry.isBranch()) return null;
     return .fromPhysAddr(entry.arch.getAddr());
 }
+
+/// Return permissions of entry
+/// Empty flags if entry not present
+pub fn getFlags(entry: Entry) paging.Flags {
+    return entry.arch.getFlags();
+}

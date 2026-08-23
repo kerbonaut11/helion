@@ -74,6 +74,21 @@ pub fn rawMap(root: Table, virt_addr: VirtAddr, len: usize, flags: Flags) !void 
     return rawMap(root, virt_addr+pageSize(is_huge), len-pageSize(is_huge), flags);
 }
 
+/// Maps dest to same pages as src
+pub fn rawMirror(src_table: Table, dest_table: Table, src: VirtAddr, dest: VirtAddr, len: usize, flags: Flags) !void {
+    debug.assertAligned(src, page_size);
+    debug.assertAligned(dest, page_size);
+    debug.assertAligned(len, page_size);
+
+    if (len == 0) return;
+
+    const paddr, _ = paging.virtToPhys(src_table, src);
+    try mapPage(dest, dest, paddr, flags, false);
+
+    return rawMirror(src_table, dest_table, src+mem.page_size, dest+mem.page_size, len-mem.page_size, flags);
+}
+
+
 var kernel_lock: Mutex = .{};
 
 /// Maps kernel virtual address to fixed physical address

@@ -60,6 +60,17 @@ pub const Entry = packed struct(u64) {
     pub fn getAddr(e: Entry) usize {
         return @as(usize, e.addr) << 12;
     }
+
+    pub fn getFlags(entry: Entry) paging.Flags {
+        return .{
+            .read = entry.read,
+            .write = entry.write,
+            .execute = entry.execute,
+            .global = entry.global,
+            .user = entry.user,
+            .no_cache = false,
+        };
+    }
 };
 
 pub fn getRoot() usize {

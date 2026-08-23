@@ -20,6 +20,7 @@ pub const RefCount = @import("RefCount.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
 pub const AVLTree = @import("AVLTree.zig").AVLTree;
+pub const HandleList = @import("HandleList.zig").HandleList;
 
 pub const gpa = mem.gpa;
 
