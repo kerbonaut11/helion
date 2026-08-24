@@ -82,6 +82,7 @@ const arch = switch (builtin.cpu.arch) {
 pub const SyscallNumber = enum(usize) {
     write,
     map,
+    mem_share,
     _,
 };
 
@@ -144,6 +145,10 @@ pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {
 }
 
 
+pub fn write(fd: FileDesc, bytes: []const u8) isize {
+    return syscall(isize, .write, .{fd, bytes.ptr, bytes.len});
+}
+
 /// Flags for mmap
 pub const MapFlags = packed struct(usize) {
     read: bool = true,
@@ -153,10 +158,6 @@ pub const MapFlags = packed struct(usize) {
     _pad: u61 = 0,
 };
 
-pub fn write(fd: FileDesc, bytes: []const u8) isize {
-    return syscall(isize, .write, .{fd, bytes.ptr, bytes.len});
-}
-
-pub fn map(addrspace_id: AddressSpaceId, addr: *anyopaque, size: usize, flags: MapFlags) isize {
-    return syscall(isize, .map, .{addrspace_id, addr, size, flags});
+pub fn map(addr: *anyopaque, size: usize, flags: MapFlags) isize {
+    return syscall(isize, .map, .{addr, size, flags});
 }

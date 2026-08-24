@@ -4,6 +4,7 @@ const fs = kernel.fs;
 const Proc = kernel.Proc;
 const mem = kernel.mem;
 const paging = kernel.mem.paging;
+const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const Mapping = kernel.mem.AddrSpace.Mapping;
 const UserSliceConst = kernel.mem.UserSliceConst;
@@ -19,11 +20,12 @@ pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
         .write => call(write, args),
         .map => call(map, args),
+        .mem_share => call(memShare, args),
         else => @panic("todo")
     };
 }
 
-fn write(fd: FileDesc, addr: usize, len: usize) fs.WriteError!usize  {
+fn write(fd: FileDesc, addr: VirtAddr, len: usize) fs.WriteError!usize  {
     std.log.debug("write fd: {} addr: {x} len: {}", .{fd, addr, len});
 
     const proc = Proc.current();
@@ -33,13 +35,10 @@ fn write(fd: FileDesc, addr: usize, len: usize) fs.WriteError!usize  {
     return try file.write(buf);
 }
 
-fn map(addr_space_id: AddressSpaceId, addr: usize, len: usize, flags: MapFlags) !void {
-    std.log.debug("mmap asid: {} addr: {x} len: {} flags: {}", .{addr_space_id, addr, len, flags});
+fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
+    std.log.debug("map addr: {x} len: {} flags: {}", .{addr, len, flags});
 
-    const addr_space = switch (addr_space_id) {
-        .self => Proc.current().addr_space,
-        else => try AddrSpace.byId(addr_space_id),
-    };
+    const addr_space = Proc.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
     if (!mem.isAligned(addr, mem.page_size)) return error.InvalidParam;
@@ -47,6 +46,22 @@ fn map(addr_space_id: AddressSpaceId, addr: usize, len: usize, flags: MapFlags) 
     try mem.user.verifyInUserMemory(addr, len);
 
     try addr_space.map(addr, len, page_flags);
+}
+
+fn memShare(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
+    std.log.debug("mem_share dest_addr: {x} src_addr: {x} len: {} flags: {}", .{dest_addr, src_addr, len, flags});
+
+    const src_addr_space = Proc.current().addr_space;
+    const dest_addr_space = try AddrSpace.byId(dest_addr_space_id);
+    const page_flags = paging.Flags.formMapFlags(flags);
+
+    if (!mem.isAligned(dest_addr, mem.page_size)) return error.InvalidParam;
+    if (!mem.isAligned(src_addr, mem.page_size)) return error.InvalidParam;
+    if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
+    try mem.user.verifyInUserMemory(dest_addr, len);
+    try mem.user.verifyInUserMemory(src_addr, len);
+
+    try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
 }
 
 fn spawn(bootstrap_addr: usize, bootstrap_len: usize, start_addr: usize) void {

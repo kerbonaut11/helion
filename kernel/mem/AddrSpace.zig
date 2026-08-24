@@ -8,6 +8,7 @@ const Mutex = kernel.sync.Mutex;
 const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
 const File = kernel.fs.File;
+const Proc = kernel.Proc;
 const mem = kernel.mem;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
@@ -26,6 +27,7 @@ root_table: Table,
 const Id = usrlib.AddressSpaceId;
 
 pub fn byId(id: Id) !*AddrSpace {
+    if (id == .self) return Proc.current().addr_space;
     by_id_lock.aquire();
     defer by_id_lock.release();
     return by_id.get(id) orelse return error.BadAddrspaceId; 
@@ -77,4 +79,21 @@ pub fn mapTo(addr_space: *AddrSpace, virt_addr: VirtAddr, phys_addr: PhysAddr, l
     defer addr_space.lock.release();
 
     try paging.map.rawMapTo(addr_space.root_table, virt_addr, phys_addr, len, flags);
+}
+
+/// Share user memory between to address spaces
+pub fn shareMap(dest_addr_space: *AddrSpace, src_addr_space: *AddrSpace, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: paging.Flags) !void {
+    debug.assert(flags.user);
+    debug.assert(!mem.isKernelAddr(src_addr));
+    debug.assert(!mem.isKernelAddr(dest_addr));
+
+    dest_addr_space.lock.aquire();
+    src_addr_space.lock.aquire();
+    defer dest_addr_space.lock.release();
+    defer src_addr_space.lock.release();
+
+    try paging.map.rawMirror(
+        dest_addr_space.root_table, dest_addr_space.root_table,
+        dest_addr, src_addr, len, flags
+    );
 }
