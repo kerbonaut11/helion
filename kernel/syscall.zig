@@ -18,7 +18,7 @@ pub const Number = usrlib.SyscallNumber;
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
         .write => call(write, args),
-        .mmap => call(mmap, args),
+        .map => call(map, args),
         else => @panic("todo")
     };
 }
@@ -33,8 +33,8 @@ fn write(fd: FileDesc, addr: usize, len: usize) fs.WriteError!usize  {
     return try file.write(buf);
 }
 
-fn mmap(addr_space_id: AddressSpaceId, addr: usize, unaligned_len: usize, flags: MapFlags) !usize {
-    std.log.debug("mmap asid: {} addr: {x} len: {} flags: {}", .{addr_space_id, addr, unaligned_len, flags});
+fn map(addr_space_id: AddressSpaceId, addr: usize, len: usize, flags: MapFlags) !void {
+    std.log.debug("mmap asid: {} addr: {x} len: {} flags: {}", .{addr_space_id, addr, len, flags});
 
     const addr_space = switch (addr_space_id) {
         .self => Proc.current().addr_space,
@@ -42,18 +42,11 @@ fn mmap(addr_space_id: AddressSpaceId, addr: usize, unaligned_len: usize, flags:
     };
     const page_flags = paging.Flags.formMapFlags(flags);
 
-    const len = mem.alignUp(unaligned_len, mem.page_size);
+    if (!mem.isAligned(addr, mem.page_size)) return error.InvalidParam;
+    if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(addr, len);
 
-    const source = Mapping.Source.alloc;
-
-    if (flags.fixed) {
-        if (!mem.isAligned(addr, mem.page_size)) return error.InvalidArg;
-        try addr_space.mmapFixed(addr, len, source, page_flags);
-        return addr;
-    } else {
-        return addr_space.mmap(len, source, page_flags);
-    }
+    try addr_space.map(addr, len, page_flags);
 }
 
 fn spawn(bootstrap_addr: usize, bootstrap_len: usize, start_addr: usize) void {

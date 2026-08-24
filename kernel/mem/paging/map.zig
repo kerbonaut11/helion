@@ -75,7 +75,7 @@ pub fn rawMap(root: Table, virt_addr: VirtAddr, len: usize, flags: Flags) !void 
 }
 
 /// Maps dest to same pages as src
-pub fn rawMirror(src_table: Table, dest_table: Table, src: VirtAddr, dest: VirtAddr, len: usize, flags: Flags) !void {
+pub fn rawMirror(dest_table: Table, src_table: Table, dest: VirtAddr, src: VirtAddr, len: usize, flags: Flags) !void {
     debug.assertAligned(src, page_size);
     debug.assertAligned(dest, page_size);
     debug.assertAligned(len, page_size);

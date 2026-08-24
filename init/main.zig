@@ -42,7 +42,7 @@ export fn _start() callconv(.naked) noreturn {
 
 export fn main() noreturn {
     _ = usrlib.write(.stdout, "Hello, World!\n");
-    _ = usrlib.mmap(@enumFromInt(0), undefined, 0x1000, .{.write = true, .fixed = false});
+    _ = usrlib.map(@enumFromInt(0), @ptrFromInt(0x1000), 0x1000, .{.write = true,});
 
     while (true) {}
 }

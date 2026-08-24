@@ -15,7 +15,6 @@ pub const VTable = struct {
     read:  *const fn(*File, UserSlice(u8)) fs.ReadError!usize = unsupportedRead,
     write: *const fn(*File, UserSliceConst(u8)) fs.WriteError!usize = unsupportedWrite,
     open:  *const fn(*File, path: []const u8, fs.OpenOptions) fs.OpenError!*File = unsupportedOpen,
-    map:   *const fn(*File, *AddrSpace, VirtAddr, len: usize, offset: u64, paging.Flags) fs.MapError!Mapping.Backing = unsupportedMMap,
 };
 
 pub const Kind = enum {
@@ -73,13 +72,6 @@ pub fn open(file: *File, path: []const u8, options: fs.OpenOptions) fs.OpenError
     if (file.kind != .dir) return fs.OpenError.IsNotDir; 
 
     return try file.vtable.open(file, path, options);
-}
-
-pub fn map(file: *File, addr_space: *AddrSpace, addr: VirtAddr, len: usize, offset: u64, flags: paging.Flags) fs.MapError!Mapping.Backing {
-    if (flags.read and !file.flags.read) return fs.MapError.NotOpenForReading;
-    if (flags.write and !file.flags.write) return fs.MapError.NotOpenForWriting;
-
-    return file.vtable.map(file, addr_space, addr, len, offset, flags);
 }
 
 fn unsupportedRead(_: *File, _: UserSlice(u8)) fs.ReadError!usize {

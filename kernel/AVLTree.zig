@@ -154,7 +154,8 @@ pub fn AVLTree(
         rebalanceAfterInsertion(tree, parent);
     }
 
-    pub fn delete(tree: *Tree, node: *Node) void {
+    pub fn delete(tree: *Tree, val: *T) void {
+        const node = valPtrToNode(val);
         const dir = node.dir();
         const parent_child_ptr  = if (node.parent) |p|
             p.children.getPtr(node.dir())
@@ -301,7 +302,7 @@ pub fn AVLTree(
     };
 
     pub fn valPtrToNode(val: *T) *Node {
-        return @fieldParentPtr("val", val);
+        return @alignCast(@fieldParentPtr("val", val));
     }
 
     pub fn debugPrint(node: *Node, depth: u32, dir: Direction) void {
@@ -342,8 +343,8 @@ pub fn tests() !void {
     }
 
     for (0..254) |i| {
-        tree.delete(tree.findNode(@intCast(i)).?);
-        debug.assert(tree.findNode(@intCast(i)) == null);
+        tree.delete(tree.find(@intCast(i)).?);
+        debug.assert(tree.find(@intCast(i)) == null);
         _ = tree.root.?.checkAVLValid();
     }
 }
