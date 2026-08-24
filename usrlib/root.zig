@@ -83,6 +83,8 @@ pub const SyscallNumber = enum(usize) {
     write,
     map,
     mem_share,
+    new_thread,
+    yield,
     _,
 };
 
@@ -161,3 +163,23 @@ pub const MapFlags = packed struct(usize) {
 pub fn map(addr: *anyopaque, size: usize, flags: MapFlags) isize {
     return syscall(isize, .map, .{addr, size, flags});
 }
+
+pub const NewThreadArgs = extern struct {
+    /// IN address of _start function
+    entry: usize, 
+
+    /// IN Create new address space
+    new_address_space: bool,
+
+    /// OUT Id of address space of child thread
+    new_address_space_id: AddressSpaceId = undefined,
+};
+
+pub fn newThread(args: *NewThreadArgs) isize {
+    return syscall(isize, .new_thread, .{args});
+}
+
+pub fn yield() void {
+    _ = syscall(usize, .yield, .{});
+}
+

@@ -1,7 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const VirtAddr = kernel.mem.VirtAddr;
-const Proc = kernel.Proc;
+const Thread = kernel.Thread;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
 const syscall = kernel.syscall;
@@ -22,9 +22,9 @@ pub const Regs = struct {
     pc: VirtAddr,
     status: csr.Status,
 
-    /// return offset of Frame.field from tp/current process pointer
+    /// return offset of Frame.field from tp/current threadess pointer
     inline fn fieldOffsetTP(comptime field: []const u8) usize {
-        return @offsetOf(Proc, "regs") + @offsetOf(Regs, field);
+        return @offsetOf(Thread, "regs") + @offsetOf(Regs, field);
     }
 
     pub fn init() Regs {
@@ -44,7 +44,7 @@ pub const Regs = struct {
 /// Value of scause
 
 /// Handler for both interrupts, sycalls and exceptions.
-/// Saves registers to Proc.regs
+/// Saves registers to Thread.regs
 export fn handler() align(4) callconv(.naked) void {
     asm volatile (
         // load tp and backup user tp
@@ -71,34 +71,34 @@ export fn handler() align(4) callconv(.naked) void {
         // jump to inner handler
         \\ ld sp, %[stack_end_offset](tp)
         \\ j handlerInner
-        :: [stack_end_offset] "i" (@offsetOf(Proc, "kernel_stack_top"))
+        :: [stack_end_offset] "i" (@offsetOf(Thread, "kernel_stack_top"))
     );
 
 }
 
 export fn handlerInner() noreturn {
-    const proc = Proc.current();
+    const thread = Thread.current();
 
     const cause = csr.Cause.read();
-    proc.regs.pc = csr.read(.sepc);
-    proc.regs.status = csr.Status.read();
+    thread.regs.pc = csr.read(.sepc);
+    thread.regs.status = csr.Status.read();
 
     // make pc point to next, not current, instruction
-    if (cause == .ecall_from_u_mode) proc.regs.pc += 4; 
+    if (cause == .ecall_from_u_mode) thread.regs.pc += 4; 
 
-    if (proc.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
+    if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
         if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
             @panic("todo: user memory fault");
         }
 
-        std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, proc.regs.pc, csr.read(.stval)});
+        std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, thread.regs.pc, csr.read(.stval)});
     }
 
     switch (cause) {
         .ecall_from_u_mode => {
-            const args: [6]usize = proc.regs.xregs[a0_reg_idx+1..a0_reg_idx+7].*;
-            const num: syscall.Number = @enumFromInt(proc.regs.xregs[a0_reg_idx]);
-            proc.regs.xregs[a0_reg_idx] = syscall.do(num, args);
+            const args: [6]usize = thread.regs.xregs[a0_reg_idx+1..a0_reg_idx+7].*;
+            const num: syscall.Number = @enumFromInt(thread.regs.xregs[a0_reg_idx]);
+            thread.regs.xregs[a0_reg_idx] = syscall.do(num, args);
             returnFromTrap();
         },
 
@@ -108,10 +108,10 @@ export fn handlerInner() noreturn {
 
 /// Switch to user mode / return from exception/syscall
 pub fn returnFromTrap() noreturn {
-    const proc = Proc.current();
+    const thread = Thread.current();
 
-    csr.write(.sepc, proc.regs.pc);
-    csr.write(.sstatus, @bitCast(proc.regs.status));
+    csr.write(.sepc, thread.regs.pc);
+    csr.write(.sstatus, @bitCast(thread.regs.status));
 
     comptime var restore_regs_asm: []const u8 = "";
 

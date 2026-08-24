@@ -2,7 +2,7 @@
 
 const std = @import("std");
 const kernel = @import("kernel");
-const Proc = kernel.Proc;
+const Thread = kernel.Thread;
 const mem = kernel.mem;
 const VirtAddr = kernel.mem.VirtAddr;
 
@@ -34,10 +34,10 @@ pub fn SliceGeneric(comptime T: type, comptime is_const: bool) type { return str
 
     /// Return error if fault occured
     fn check() !void {
-        const proc = Proc.current();
-        if (!proc.user_memory_fault) return;
+        const thread = Thread.current();
+        if (!thread.user_memory_fault) return;
 
-        proc.user_memory_fault = false;
+        thread.user_memory_fault = false;
 
         return Error.InvalidUserPtr;
     }
@@ -47,9 +47,8 @@ pub fn SliceGeneric(comptime T: type, comptime is_const: bool) type { return str
     }
 
     pub fn init(addr: VirtAddr, length: usize) !@This() {
-        try verifyInUserMemory(addr, length);
+        try verifyInUserMemory(addr, length*@sizeOf(T));
         if (!mem.isAligned(addr, @alignOf(T))) return Error.InvalidUserPtr;
-        if (length % @sizeOf(T) != 0) return Error.InvalidUserPtr;
 
         return .{.ptr = @as([*]T, @ptrFromInt(addr))[0..length]};
     }

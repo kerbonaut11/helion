@@ -1,4 +1,4 @@
-//! Memory of user space process
+//! Memory of user space threadess
 
 const std = @import("std");
 const kernel = @import("kernel");
@@ -8,7 +8,7 @@ const Mutex = kernel.sync.Mutex;
 const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
 const File = kernel.fs.File;
-const Proc = kernel.Proc;
+const Thread = kernel.Thread;
 const mem = kernel.mem;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
@@ -27,7 +27,7 @@ root_table: Table,
 const Id = usrlib.AddressSpaceId;
 
 pub fn byId(id: Id) !*AddrSpace {
-    if (id == .self) return Proc.current().addr_space;
+    if (id == .self) return Thread.current().addr_space;
     by_id_lock.aquire();
     defer by_id_lock.release();
     return by_id.get(id) orelse return error.BadAddrspaceId; 

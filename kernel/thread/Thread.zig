@@ -15,7 +15,7 @@ const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Atomic = kernel.sync.Atomic;
 const Files = @import("Files.zig");
-const Proc = @This();
+const Thread = @This();
 
 pub const arch = switch (kernel.arch) {
     .riscv => @import("riscv.zig"),
@@ -39,54 +39,54 @@ files: *Files,
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
 
-/// CPU the process runs on
+/// CPU the threadess runs on
 cpu: Atomic(?*Cpu) = .init(null),
 
-/// Create new process
+/// Create new threadess
 /// Creates new AddrSpace or Files if null
-pub fn init(inherited_addr_space: ?*AddrSpace, inherited_files: ?*Files) !*Proc {
-    const proc = try gpa.create(Proc);
+pub fn init(inherited_addr_space: ?*AddrSpace, inherited_files: ?*Files) !*Thread {
+    const thread = try gpa.create(Thread);
 
     const addr_space = if (inherited_addr_space) |x| x.addRef() else try AddrSpace.init();
     const files = if (inherited_files) |x| x.addRef() else try Files.init();
 
-    proc.* = .{
+    thread.* = .{
         .addr_space = addr_space,
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
         .files = files,
     };
 
-    try schedule.addProc(proc);
+    try schedule.addThread(thread);
 
-    return proc;
+    return thread;
 }
 
-pub fn run(proc: *Proc) noreturn {
-    proc.makeCurrent();
+pub fn run(thread: *Thread) noreturn {
+    thread.makeCurrent();
 
     arch.returnFromTrap();
 }
 
-pub fn spawnInitProc() !*Proc {
-    const proc = try Proc.init(null ,null);
+pub fn spawnInitThread() !*Thread {
+    const thread = try Thread.init(null ,null);
 
-    try proc.mapInit();
+    try thread.mapInit();
 
-    proc.cpu.raw = try Cpu.init();
+    thread.cpu.raw = try Cpu.init();
 
     const log_file = try fs.log.initFile(.{.write = true, .read = false});
-    try proc.files.set(.stdout, log_file.addRef());
-    try proc.files.set(.stderr, log_file);
+    try thread.files.set(.stdout, log_file.addRef());
+    try thread.files.set(.stderr, log_file);
 
-    return proc;
+    return thread;
 }
 
 /// Map init executable to memory
-fn mapInit(proc: *Proc) !void {
+fn mapInit(thread: *Thread) !void {
     const InitHeader = usrlib.InitHeader;
 
-    proc.makeCurrent();
+    thread.makeCurrent();
 
     var paddr = mem.init_paddr orelse return error.InitNotFound;
 
@@ -104,32 +104,32 @@ fn mapInit(proc: *Proc) !void {
     for (load_segements) |seg| {
         const unaligned_size, const flags = seg;
         const size = mem.alignUp(unaligned_size, mem.page_size);
-        try proc.addr_space.mapTo(vaddr, paddr, size, flags);
+        try thread.addr_space.mapTo(vaddr, paddr, size, flags);
         paddr += size;
         vaddr += size;
     }
 
     const bss_size = mem.alignUp(@intFromPtr(header.bss_size), mem.page_size);
-    try proc.addr_space.map(vaddr, bss_size, .{.user = true, .write = true});
+    try thread.addr_space.map(vaddr, bss_size, .{.user = true, .write = true});
 
     @memset(@as([*]u8, @ptrFromInt(vaddr))[0..bss_size], 0);
 
-    proc.regs.pc = @intFromPtr(header.entry);
+    thread.regs.pc = @intFromPtr(header.entry);
 }
 
-pub fn makeCurrent(proc: *Proc) void {
-    proc.addr_space.makeCurrent();
+pub fn makeCurrent(thread: *Thread) void {
+    thread.addr_space.makeCurrent();
 
     switch (kernel.arch) {
         .riscv => {
-            asm volatile ("mv tp, %[proc]" :: [proc] "r" (proc));
-            riscv.csr.write(.sscratch, @intFromPtr(proc));
+            asm volatile ("mv tp, %[thread]" :: [thread] "r" (thread));
+            riscv.csr.write(.sscratch, @intFromPtr(thread));
         }
     }
 }
 
-pub fn current() *Proc {
+pub fn current() *Thread {
     return switch (kernel.arch) {
-        .riscv => asm("" : [tp] "={tp}" (->*Proc)),
+        .riscv => asm("" : [tp] "={tp}" (->*Thread)),
     };
 }

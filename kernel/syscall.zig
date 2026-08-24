@@ -1,17 +1,17 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const fs = kernel.fs;
-const Proc = kernel.Proc;
+const Thread = kernel.Thread;
 const mem = kernel.mem;
 const paging = kernel.mem.paging;
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
-const Mapping = kernel.mem.AddrSpace.Mapping;
 const UserSliceConst = kernel.mem.UserSliceConst;
+const UserSlice = kernel.mem.UserSlice;
 const usrlib = @import("usrlib");
 const FileDesc = usrlib.FileDesc;
-const MemProt = usrlib.MemProt;
 const MapFlags = usrlib.MapFlags;
+const NewThreadArgs = usrlib.NewThreadArgs;
 const AddressSpaceId = usrlib.AddressSpaceId;
 
 pub const Number = usrlib.SyscallNumber;
@@ -21,15 +21,17 @@ pub fn do(num: Number, args: [6]usize) usize {
         .write => call(write, args),
         .map => call(map, args),
         .mem_share => call(memShare, args),
-        else => @panic("todo")
+        .new_thread => call(newThread, args),
+        .yield => call(yield, args),
+        _ => @panic("todo")
     };
 }
 
 fn write(fd: FileDesc, addr: VirtAddr, len: usize) fs.WriteError!usize  {
     std.log.debug("write fd: {} addr: {x} len: {}", .{fd, addr, len});
 
-    const proc = Proc.current();
-    const file = try proc.files.get(fd);
+    const thread = Thread.current();
+    const file = try thread.files.get(fd);
     const buf = try UserSliceConst(u8).init(addr, len);
 
     return try file.write(buf);
@@ -38,7 +40,7 @@ fn write(fd: FileDesc, addr: VirtAddr, len: usize) fs.WriteError!usize  {
 fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
     std.log.debug("map addr: {x} len: {} flags: {}", .{addr, len, flags});
 
-    const addr_space = Proc.current().addr_space;
+    const addr_space = Thread.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
     if (!mem.isAligned(addr, mem.page_size)) return error.InvalidParam;
@@ -51,7 +53,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
 fn memShare(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
     std.log.debug("mem_share dest_addr: {x} src_addr: {x} len: {} flags: {}", .{dest_addr, src_addr, len, flags});
 
-    const src_addr_space = Proc.current().addr_space;
+    const src_addr_space = Thread.current().addr_space;
     const dest_addr_space = try AddrSpace.byId(dest_addr_space_id);
     const page_flags = paging.Flags.formMapFlags(flags);
 
@@ -64,11 +66,21 @@ fn memShare(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: V
     try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
 }
 
-fn spawn(bootstrap_addr: usize, bootstrap_len: usize, start_addr: usize) void {
-    try mem.user.verifyInUserMemory(bootstrap_addr, bootstrap_len);
+fn newThread(args_addr: VirtAddr) !void {
+    const usr_args = try UserSlice(NewThreadArgs).init(args_addr, 1);
+    var args = try usr_args.get(0);
 
-    const new = try Proc.init(null, null);
-    new.regs.pc = start_addr;
+    const addr_space = if (args.new_address_space) null else Thread.current().addr_space;
+    const new = try Thread.init(addr_space, null);
+    new.regs.pc = args.entry;
+
+    args.new_address_space_id = new.addr_space.id;
+
+    try usr_args.set(0, args);
+}
+
+fn yield() !void {
+    Thread.schedule.switchThread();
 }
 
 

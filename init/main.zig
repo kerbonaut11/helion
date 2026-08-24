@@ -43,6 +43,8 @@ export fn _start() callconv(.naked) noreturn {
 export fn main() noreturn {
     _ = usrlib.write(.stdout, "Hello, World!\n");
     _ = usrlib.map(@ptrFromInt(0x1000), 0x1000, .{.write = true,});
+    var args = usrlib.NewThreadArgs{.new_address_space = true, .entry = 0x696969};
+    _ = usrlib.newThread(&args);
 
-    while (true) {}
+    while (true) {usrlib.yield();}
 }
