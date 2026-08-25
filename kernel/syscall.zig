@@ -1,6 +1,6 @@
 const std = @import("std");
 const kernel = @import("kernel");
-const fs = kernel.fs;
+const debug = kernel.debug;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
 const paging = kernel.mem.paging;
@@ -9,7 +9,6 @@ const AddrSpace = kernel.mem.AddrSpace;
 const UserSliceConst = kernel.mem.UserSliceConst;
 const UserSlice = kernel.mem.UserSlice;
 const usrlib = @import("usrlib");
-const FileDesc = usrlib.FileDesc;
 const MapFlags = usrlib.MapFlags;
 const NewThreadArgs = usrlib.NewThreadArgs;
 const AddressSpaceId = usrlib.AddressSpaceId;
@@ -18,23 +17,20 @@ pub const Number = usrlib.SyscallNumber;
 
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
-        .write => call(write, args),
+        .print_debug => call(printDebug, args),
         .map => call(map, args),
-        .mem_share => call(memShare, args),
+        .share_mem => call(shareMem, args),
         .new_thread => call(newThread, args),
         .yield => call(yield, args),
         _ => @panic("todo")
     };
 }
 
-fn write(fd: FileDesc, addr: VirtAddr, len: usize) fs.WriteError!usize  {
-    std.log.debug("write fd: {} addr: {x} len: {}", .{fd, addr, len});
-
-    const thread = Thread.current();
-    const file = try thread.files.get(fd);
+fn printDebug(addr: VirtAddr, len: usize) !void  {
     const buf = try UserSliceConst(u8).init(addr, len);
-
-    return try file.write(buf);
+    for (0..buf.len()) |i| {
+        try debug.log_writer.writeByte(try buf.get(i));
+    }
 }
 
 fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
@@ -50,7 +46,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
     try addr_space.map(addr, len, page_flags);
 }
 
-fn memShare(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
+fn shareMem(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
     std.log.debug("mem_share dest_addr: {x} src_addr: {x} len: {} flags: {}", .{dest_addr, src_addr, len, flags});
 
     const src_addr_space = Thread.current().addr_space;
@@ -71,7 +67,7 @@ fn newThread(args_addr: VirtAddr) !void {
     var args = try usr_args.get(0);
 
     const addr_space = if (args.new_address_space) null else Thread.current().addr_space;
-    const new = try Thread.init(addr_space, null);
+    const new = try Thread.init(addr_space);
     new.regs.pc = args.entry;
 
     args.new_address_space_id = new.addr_space.id;
@@ -90,7 +86,7 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        if (field.type == FileDesc or field.type == AddressSpaceId) {
+        if (field.type == AddressSpaceId) {
             const low = @as(u32, @truncate(params[i]));
             args[i] = @enumFromInt(@as(i32, @bitCast(low)));
         } else {
@@ -104,7 +100,6 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
     };
 
     return switch (@TypeOf(res)) {
-        FileDesc => @intFromEnum(res),
         AddressSpaceId => @intFromEnum(res),
         void => 0,
         else => res,

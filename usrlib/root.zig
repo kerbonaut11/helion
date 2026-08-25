@@ -60,6 +60,20 @@ const arch = switch (builtin.cpu.arch) {
             );
         }
 
+        fn syscall5(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize) isize {
+            return asm volatile (
+                \\ ecall
+                : [ret] "={a0}" (->isize)
+                : [num] "{a0}" (num),
+                  [a0] "{a1}" (a0),
+                  [a1] "{a2}" (a1),
+                  [a2] "{a3}" (a2),
+                  [a3] "{a4}" (a3),
+                  [a4] "{a5}" (a4),
+                : .{.memory = true}
+            );
+        }
+
         fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize) isize {
             return asm volatile (
                 \\ ecall
@@ -80,24 +94,20 @@ const arch = switch (builtin.cpu.arch) {
 };
 
 pub const SyscallNumber = enum(usize) {
-    write,
+    print_debug,
     map,
-    mem_share,
+    share_mem,
     new_thread,
     yield,
     _,
 };
 
-pub const FileDesc = enum(i32) {
-    stdin = 0,
-    stdout = 1,
-    stderr = 2,
-    invalid = -1,
+pub const AddressSpaceId = enum(i32) {
+    self = std.math.minInt(i32),
     _,
 };
 
-pub const AddressSpaceId = enum(i32) {
-    self = std.math.minInt(i32),
+pub const ThreadId = enum(i32) {
     _,
 };
 
@@ -147,8 +157,8 @@ pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {
 }
 
 
-pub fn write(fd: FileDesc, bytes: []const u8) isize {
-    return syscall(isize, .write, .{fd, bytes.ptr, bytes.len});
+pub fn printDebug(msg: []const u8) void {
+    _ = syscall(isize, .print_debug, .{msg.ptr, msg.len});
 }
 
 /// Flags for mmap
@@ -160,8 +170,12 @@ pub const MapFlags = packed struct(usize) {
     _pad: u61 = 0,
 };
 
-pub fn map(addr: *anyopaque, size: usize, flags: MapFlags) isize {
-    return syscall(isize, .map, .{addr, size, flags});
+pub fn map(addr: *anyopaque, len: usize, flags: MapFlags) isize {
+    return syscall(isize, .map, .{addr, len, flags});
+}
+
+pub fn shareMem(dest_addr_space: AddressSpaceId, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) isize {
+    return syscall(isize, .share_mem, .{dest_addr_space, dest_addr, src_addr, len, flags});
 }
 
 pub const NewThreadArgs = extern struct {

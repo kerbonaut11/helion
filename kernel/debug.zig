@@ -1,7 +1,6 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
-const File = kernel.fs.File;
 
 /// Writer used for logging
 pub var log_writer: std.Io.Writer = .{

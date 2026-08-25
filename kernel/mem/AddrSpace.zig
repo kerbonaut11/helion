@@ -7,7 +7,6 @@ const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
 const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
-const File = kernel.fs.File;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
 const debug = kernel.debug;
@@ -93,7 +92,7 @@ pub fn shareMap(dest_addr_space: *AddrSpace, src_addr_space: *AddrSpace, dest_ad
     defer src_addr_space.lock.release();
 
     try paging.map.rawMirror(
-        dest_addr_space.root_table, dest_addr_space.root_table,
+        dest_addr_space.root_table, src_addr_space.root_table,
         dest_addr, src_addr, len, flags
     );
 }

@@ -18,7 +18,8 @@ pub const page_shift = 12;
 pub const page_size = 1 << page_shift;
 pub const huge_page_size = page_size*512;
 
-pub const num_layers = 4;
+pub const num_levels = 4;
+pub const root_level = num_levels-1;
 
 pub const arch = switch (kernel.arch) {
     .riscv => @import("riscv.zig"),
@@ -113,17 +114,24 @@ pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
 
 /// Convert virtual to physical address based on mapping from root 
 pub fn virtToPhys(root: Table, addr: VirtAddr) ?struct{PhysAddr, Flags} {
-    debug.assertAligned(addr, mem.page_size);
-
     var table = root;
+    var level: u2 = root_level;
 
-    var level: u4 = num_layers-1;
     while (true) {
         const idx = virtAddrPart(addr, level);
         const entry = table.entries[idx];
 
         if (entry.getAddr()) |paddr| {
-            return .{paddr, entry.getFlags()};
+            const mask: usize = switch (level) {
+                0 => mem.page_size-1,
+                1 => mem.huge_page_size-1,
+                else => return null,
+            };
+
+            return .{
+                (paddr & ~mask) | (addr & mask),
+                entry.getFlags()
+            };
         }
 
         if (entry.getTable()) |child_table| {
@@ -131,7 +139,6 @@ pub fn virtToPhys(root: Table, addr: VirtAddr) ?struct{PhysAddr, Flags} {
             level -= 1;
             continue;
         }
-
         return null;
     }
 }

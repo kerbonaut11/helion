@@ -10,11 +10,9 @@ const VirtAddr = kernel.mem.VirtAddr;
 const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
-const fs = kernel.fs;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Atomic = kernel.sync.Atomic;
-const Files = @import("Files.zig");
 const Thread = @This();
 
 pub const arch = switch (kernel.arch) {
@@ -22,6 +20,10 @@ pub const arch = switch (kernel.arch) {
 };
 
 pub const schedule = @import("schedule.zig");
+
+pub const WaitState = union(enum) {
+    inactive,
+};
 
 /// Register values at last trap
 /// Has pc: VirtAddr field containing source address of trap
@@ -33,28 +35,25 @@ addr_space: *AddrSpace,
 /// Used as stack pointer after interrupts
 kernel_stack_top: VirtAddr,
 
-/// Open fds
-files: *Files,
-
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
 
 /// CPU the threadess runs on
 cpu: Atomic(?*Cpu) = .init(null),
 
+exited_in_syscall: bool = false,
+
 /// Create new threadess
-/// Creates new AddrSpace or Files if null
-pub fn init(inherited_addr_space: ?*AddrSpace, inherited_files: ?*Files) !*Thread {
+/// Creates new AddrSpace if null
+pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
     const thread = try gpa.create(Thread);
 
     const addr_space = if (inherited_addr_space) |x| x.addRef() else try AddrSpace.init();
-    const files = if (inherited_files) |x| x.addRef() else try Files.init();
 
     thread.* = .{
         .addr_space = addr_space,
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
-        .files = files,
     };
 
     try schedule.addThread(thread);
@@ -69,15 +68,11 @@ pub fn run(thread: *Thread) noreturn {
 }
 
 pub fn spawnInitThread() !*Thread {
-    const thread = try Thread.init(null ,null);
+    const thread = try Thread.init(null);
 
     try thread.mapInit();
 
     thread.cpu.raw = try Cpu.init();
-
-    const log_file = try fs.log.initFile(.{.write = true, .read = false});
-    try thread.files.set(.stdout, log_file.addRef());
-    try thread.files.set(.stderr, log_file);
 
     return thread;
 }

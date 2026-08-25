@@ -41,10 +41,16 @@ export fn _start() callconv(.naked) noreturn {
 }
 
 export fn main() noreturn {
-    _ = usrlib.write(.stdout, "Hello, World!\n");
-    _ = usrlib.map(@ptrFromInt(0x1000), 0x1000, .{.write = true,});
-    var args = usrlib.NewThreadArgs{.new_address_space = true, .entry = 0x696969};
+    _ = usrlib.printDebug("Hello, World!\n");
+
+    const entry = 0x1_000;
+    var args = usrlib.NewThreadArgs{.new_address_space = true, .entry = entry};
     _ = usrlib.newThread(&args);
+    const addr_space = args.new_address_space_id;
+
+    const data = @as([*]u8, @ptrFromInt(0x1000));
+    _ = usrlib.map(@ptrCast(data), 0x1000, .{.write = true,});
+    _ = usrlib.shareMem(addr_space, @ptrFromInt(entry), @ptrCast(data), 0x1000, .{.write = true, .exec = true});
 
     while (true) {usrlib.yield();}
 }

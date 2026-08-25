@@ -22,7 +22,7 @@ fn mapPage(root: Table, virt_addr: VirtAddr, phys_addr: PhysAddr, flags: Flags, 
 
     var table = root;
 
-    var level: u4 = paging.num_layers-1;
+    var level: u4 = paging.root_level;
     while (level != @intFromBool(is_huge)) {
         const idx = paging.virtAddrPart(virt_addr, @intCast(level));
 
@@ -85,7 +85,7 @@ pub fn rawMirror(dest_table: Table, src_table: Table, dest: VirtAddr, src: VirtA
     const paddr, _ = paging.virtToPhys(src_table, src) orelse @panic("handle error");
     try mapPage(dest_table, dest, paddr, flags, false);
 
-    return rawMirror(src_table, dest_table, src+mem.page_size, dest+mem.page_size, len-mem.page_size, flags);
+    return rawMirror(dest_table, src_table, src+mem.page_size, dest+mem.page_size, len-mem.page_size, flags);
 }
 
 

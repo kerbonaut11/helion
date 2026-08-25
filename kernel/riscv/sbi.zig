@@ -1,8 +1,6 @@
 const std = @import("std");
 const Writer = std.Io.Writer;
 const kernel = @import("kernel");
-const fs = kernel.fs;
-const File = kernel.fs.File;
 const UserSliceConst = kernel.mem.UserSliceConst;
 
 const Result = extern struct {
