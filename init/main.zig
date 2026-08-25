@@ -52,5 +52,5 @@ export fn main() noreturn {
     _ = usrlib.map(@ptrCast(data), 0x1000, .{.write = true,});
     _ = usrlib.shareMem(addr_space, @ptrFromInt(entry), @ptrCast(data), 0x1000, .{.write = true, .exec = true});
 
-    while (true) {usrlib.yield();}
+    while (true) {}
 }

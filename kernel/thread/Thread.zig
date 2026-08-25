@@ -25,6 +25,10 @@ pub const WaitState = union(enum) {
     inactive,
 };
 
+pub const Id = usrlib.ThreadId;
+
+id: Id,
+
 /// Register values at last trap
 /// Has pc: VirtAddr field containing source address of trap
 regs: arch.Regs,
@@ -54,12 +58,13 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
         .addr_space = addr_space,
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
+        .id = try schedule.addThread(thread),
     };
-
-    try schedule.addThread(thread);
 
     return thread;
 }
+
+pub const byId = schedule.threadById;
 
 pub fn run(thread: *Thread) noreturn {
     thread.makeCurrent();

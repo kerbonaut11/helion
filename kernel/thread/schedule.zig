@@ -8,33 +8,28 @@ const Thread = kernel.Thread;
 var lock: Mutex = .{};
 
 var next_idx: usize = 0;
-var thread_list: std.ArrayList(*Thread) = .empty;
+var thread_list: kernel.HandleList(Thread, Thread.Id)  = .empty;
 
 pub fn switchThread() void {
     lock.aquire();
 
-    const current_thread = Thread.current();
-    const cpu = current_thread.cpu.swap(null, .monotonic);
-
-    while (true) {
-        const thread = thread_list.items[next_idx];
-
-        next_idx = (next_idx+1) % thread_list.items.len;
-
-        if (thread.cpu.cmpxchgStrong(null, cpu, .monotonic, .monotonic) == null) {
-            Thread.makeCurrent(thread);
-            break;
-        }
-    }
+    std.log.debug("todo implement scheduler", .{});
 
     lock.release();
 
     Thread.arch.returnFromTrap();
 }
 
-pub fn addThread(thread: *Thread) !void {
+pub fn addThread(thread: *Thread) !Thread.Id {
     lock.aquire();
     defer lock.release();
 
-    try thread_list.append(gpa, thread);
+    return try thread_list.alloc(thread);
+}
+
+pub fn threadById() ?*Thread {
+    lock.aquire();
+    defer lock.release();
+
+    return try thread_list.get();
 }
