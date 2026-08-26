@@ -14,7 +14,7 @@ pub fn initInterrupts() void {
     csr.set(.sstatus, 1 << @bitOffsetOf(csr.Status, "access_user_memory"));
     csr.clear(.sstatus, 1 << @bitOffsetOf(csr.Status, "supervisor_interrupt_enable"));
     csr.write(.sie, 0);
-    csr.write(.stvec, @intFromPtr(&handler));
+    csr.write(.stvec, @intFromPtr(&trapHandler));
 }
 
 pub const Regs = struct {
@@ -45,7 +45,7 @@ pub const Regs = struct {
 
 /// Handler for both interrupts, sycalls and exceptions.
 /// Saves registers to Thread.regs
-export fn handler() align(4) callconv(.naked) void {
+export fn trapHandler() align(4) callconv(.naked) void {
     asm volatile (
         // load tp and backup user tp
         \\ csrrw tp, sscratch, tp
@@ -68,16 +68,25 @@ export fn handler() align(4) callconv(.naked) void {
     );
 
     asm volatile (
-        // jump to inner handler
+        // load top of kernel stack if
+        \\ csrr t0, sstatus
+        \\ andi t0, t0, %[from_supervisor_bit]
+        \\ bnez t0, trapHandler.end
         \\ ld sp, %[stack_end_offset](tp)
-        \\ j handlerInner
-        :: [stack_end_offset] "i" (@offsetOf(Thread, "kernel_stack_top"))
+
+        // jump to inner handler
+        \\ trapHandler.end:
+        \\ j trapHandlerInner
+        :: [stack_end_offset] "i" (@offsetOf(Thread, "kernel_stack_top")),
+           [from_supervisor_bit] "i" (1 << @bitOffsetOf(csr.Status, "trap_from_supervisor"))
     );
 
 }
 
-export fn handlerInner() noreturn {
+export fn trapHandlerInner() noreturn {
     const thread = Thread.current();
+
+    if (true) @trap();
 
     const cause = csr.Cause.read();
     thread.regs.pc = csr.read(.sepc);
