@@ -71,6 +71,7 @@ fn newThread(args_addr: VirtAddr) !void {
     new.regs.pc = args.entry;
 
     args.new_address_space_id = new.addr_space.id;
+    args.thread_id = new.id;
 
     try usr_args.set(0, args);
 }

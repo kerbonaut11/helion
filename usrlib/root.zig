@@ -108,6 +108,7 @@ pub const AddressSpaceId = enum(i32) {
 };
 
 pub const ThreadId = enum(i32) {
+    nil = -1,
     _,
 };
 
@@ -184,6 +185,9 @@ pub const NewThreadArgs = extern struct {
 
     /// IN Create new address space
     new_address_space: bool,
+
+    /// OUT Id of new thread
+    thread_id: ThreadId = undefined,
 
     /// OUT Id of address space of child thread
     new_address_space_id: AddressSpaceId = undefined,
