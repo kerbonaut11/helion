@@ -41,6 +41,8 @@ pub const State = enum(u32) {
     sending,
 };
 
+pub const Regs = arch.Regs;
+
 pub const Id = usrlib.ThreadId;
 
 id: Id,

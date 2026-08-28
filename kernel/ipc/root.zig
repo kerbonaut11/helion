@@ -15,7 +15,7 @@ pub fn send(receiver: *Thread) !void {
     receiver.blocked_sending_lock.release();
 
     if (receiver.pinForSwitch(.ready)) {
-        Thread.switchInSyscall(receiver, .blocked_sending);
+        receiver.switchTo(.blocked_sending);
     } else {
         @panic("todo run scheduler");
     }
@@ -23,6 +23,9 @@ pub fn send(receiver: *Thread) !void {
 
 fn trySend(receiver: *Thread) !void {
     if (!receiver.changeState(.blocked_receiving, .receiving)) return error.WouldBlock;
+
+    const sender = Thread.current();
+    Thread.Regs.copyMessage(sender, &receiver.regs);
 
     debug.assert(receiver.changeState(.receiving, .ready));
 }
@@ -46,6 +49,8 @@ fn tryReceive() !void {
     const sender = receiver.blocked_sending.pop() orelse return error.WouldBlock;
 
     while (!sender.changeState(.blocked_sending, .sending)) {}
+
+    Thread.Regs.copyMessage(sender, &receiver.regs);
 
     debug.assert(sender.changeState(.sending, .ready));
 }

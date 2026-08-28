@@ -113,12 +113,7 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        if (field.type == AddrSpace.Id or field.type == Thread.Id) {
-            const low = @as(u32, @truncate(params[i]));
-            args[i] = @enumFromInt(@as(i32, @bitCast(low)));
-        } else {
-            args[i] = @bitCast(params[i]);
-        }
+        args[i] = usrlib.formWord(field.type, params[i]);
     }
 
     const res = @call(.auto, f, args) catch |err| {
@@ -126,8 +121,5 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
         return std.math.maxInt(usize);
     };
 
-    return switch (@TypeOf(res)) {
-        void => 0,
-        else => res,
-    };
+    return usrlib.toWord(res); 
 }

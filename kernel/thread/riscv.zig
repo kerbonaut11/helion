@@ -7,9 +7,6 @@ const mem = kernel.mem;
 const syscall = kernel.syscall;
 
 const num_regs = 32;
-const tp_reg_idx = 4;
-const a0_reg_idx = 10;
-
 pub fn initInterrupts() void {
     csr.set(.sstatus, 1 << @bitOffsetOf(csr.Status, "access_user_memory"));
     csr.clear(.sstatus, 1 << @bitOffsetOf(csr.Status, "supervisor_interrupt_enable"));
@@ -18,9 +15,12 @@ pub fn initInterrupts() void {
 }
 
 pub const Regs = struct {
-    xregs: [32]usize,
+    x: [32]usize,
     pc: VirtAddr,
     status: csr.Status,
+
+    const tp_idx = 4;
+    const a0_idx = 10;
 
     /// return offset of Frame.field from tp/current threadess pointer
     inline fn fieldOffsetTP(comptime field: []const u8) usize {
@@ -30,7 +30,7 @@ pub const Regs = struct {
     pub fn init() Regs {
         return .{
             .pc = 0,
-            .xregs = @splat(0),
+            .x = @splat(0),
             .status = csr.Status{
                 .supervisor_interrupt_enable = false,
                 .supervisor_interrupt_enable_prev = false,
@@ -38,6 +38,16 @@ pub const Regs = struct {
                 .access_user_memory = true,
             },
         };
+    }
+
+    pub fn copyMessage(sender_thread: *const Thread, receiver_regs: *Regs) void {
+        const sender_regs = &sender_thread.regs;
+
+        receiver_regs.x[a0_idx] = @intCast(@intFromEnum(sender_thread.id));
+
+        for (a0_idx+1..a0_idx+8) |i| {
+            receiver_regs.x[i] = sender_regs.x[i];
+        }
     }
 };
 
@@ -52,9 +62,9 @@ export fn trapHandler() align(4) callconv(.naked) void {
     );
 
     inline for (0..32) |i| {
-        if (i == tp_reg_idx) continue;
+        if (i == Regs.tp_idx) continue;
 
-        const offset = Regs.fieldOffsetTP("xregs") + i*@sizeOf(usize);
+        const offset = Regs.fieldOffsetTP("x") + i*@sizeOf(usize);
         asm volatile (
             std.fmt.comptimePrint("sd x{}, {}(tp)", .{i, offset})
         );
@@ -64,7 +74,7 @@ export fn trapHandler() align(4) callconv(.naked) void {
         // store user tp
         \\ csrrw t0, sscratch, tp
         \\ sd t0, %[offset](tp)
-        :: [offset] "i" (Regs.fieldOffsetTP("xregs") + tp_reg_idx*@sizeOf(usize))
+        :: [offset] "i" (Regs.fieldOffsetTP("x") + Regs.tp_idx*@sizeOf(usize))
     );
 
     asm volatile (
@@ -103,9 +113,9 @@ export fn trapHandlerInner() noreturn {
         // Breakpoint trap used to save registers 
         if (cause == .breakpoint) {
             // new_thread stored in a0
-            const new_thread: *Thread = @ptrFromInt(thread.regs.xregs[a0_reg_idx]);
+            const new_thread: *Thread = @ptrFromInt(thread.regs.x[Regs.a0_idx]);
             // new_state stored in a1
-            const new_state: Thread.State = @enumFromInt(thread.regs.xregs[a0_reg_idx+1]);
+            const new_state: Thread.State = @enumFromInt(thread.regs.x[Regs.a0_idx+1]);
             new_thread.switchTo(new_state);
         }
 
@@ -114,9 +124,9 @@ export fn trapHandlerInner() noreturn {
 
     switch (cause) {
         .ecall_from_u_mode => {
-            const args: [6]usize = thread.regs.xregs[a0_reg_idx+1..a0_reg_idx+7].*;
-            const num: syscall.Number = @enumFromInt(thread.regs.xregs[a0_reg_idx]);
-            thread.regs.xregs[a0_reg_idx] = syscall.do(num, args);
+            const args: [6]usize = thread.regs.x[Regs.a0_idx+1..Regs.a0_idx+7].*;
+            const num: syscall.Number = @enumFromInt(thread.regs.x[Regs.a0_idx]);
+            thread.regs.x[Regs.a0_idx] = syscall.do(num, args);
             returnFromTrap();
         },
 
@@ -135,13 +145,13 @@ pub fn returnFromTrap() noreturn {
 
     comptime {
         for (0..32) |i| {
-            if (i == tp_reg_idx) continue;
+            if (i == Regs.tp_idx) continue;
 
-            const offset = Regs.fieldOffsetTP("xregs") + i*@sizeOf(usize);
+            const offset = Regs.fieldOffsetTP("x") + i*@sizeOf(usize);
             restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld x{}, {}(tp)\n", .{i, offset});
         }
 
-        const tp_offset = Regs.fieldOffsetTP("xregs") + tp_reg_idx*@sizeOf(usize);
+        const tp_offset = Regs.fieldOffsetTP("x") + Regs.tp_idx*@sizeOf(usize);
         restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld tp, {}(tp)\n", .{tp_offset});
     }
 
