@@ -14,12 +14,18 @@ pub const mem = @import("mem/root.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
 pub const dtb = @import("dtb.zig");
+pub const ipc = @import("ipc/root.zig");
 pub const Thread = @import("thread/Thread.zig");
 pub const RefCount = @import("RefCount.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
 pub const AVLTree = @import("AVLTree.zig").AVLTree;
 pub const HandleList = @import("HandleList.zig").HandleList;
+pub fn Queue(comptime T: type) type {
+    return std.PriorityQueue(T, void, struct{
+        fn f(_: void, _: T, _: T) std.math.Order {return std.math.Order.eq;}
+    }.f);
+}
 
 pub const gpa = mem.gpa;
 

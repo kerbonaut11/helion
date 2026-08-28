@@ -86,18 +86,27 @@ export fn trapHandler() align(4) callconv(.naked) void {
 export fn trapHandlerInner() noreturn {
     const thread = Thread.current();
 
-    if (true) @trap();
-
     const cause = csr.Cause.read();
     thread.regs.pc = csr.read(.sepc);
     thread.regs.status = csr.Status.read();
 
     // make pc point to next, not current, instruction
     if (cause == .ecall_from_u_mode) thread.regs.pc += 4; 
+    // assume all breakpoint are encoded as c.ebreak
+    if (cause == .breakpoint) thread.regs.pc += 2; 
 
     if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
         if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
             @panic("todo: user memory fault");
+        }
+
+        // Breakpoint trap used to save registers 
+        if (cause == .breakpoint) {
+            // new_thread stored in a0
+            const new_thread: *Thread = @ptrFromInt(thread.regs.xregs[a0_reg_idx]);
+            // new_state stored in a1
+            const new_state: Thread.State = @enumFromInt(thread.regs.xregs[a0_reg_idx+1]);
+            new_thread.switchTo(new_state);
         }
 
         std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, thread.regs.pc, csr.read(.stval)});
@@ -142,4 +151,19 @@ pub fn returnFromTrap() noreturn {
     );
 
     unreachable;
+}
+
+pub fn switchInSyscall(new: *Thread, new_state: Thread.State) void {
+    const current = Thread.current();
+
+    const old_regs = current.regs;
+
+    asm volatile (
+        \\ ebreak
+        :: [new] "{a0}" (new),
+           [new_state] "{a1}" (new_state)
+        : .{.memory = true}
+    );
+
+    current.regs = old_regs;
 }

@@ -97,12 +97,17 @@ pub const SyscallNumber = enum(usize) {
     print_debug,
     map,
     share_mem,
+
     new_thread,
     yield,
+
+    send,
+    receive,
+
     _,
 };
 
-pub const AddressSpaceId = enum(i32) {
+pub const AddrSpaceId = enum(i32) {
     self = std.math.minInt(i32),
     _,
 };
@@ -175,7 +180,7 @@ pub fn map(addr: *anyopaque, len: usize, flags: MapFlags) isize {
     return syscall(isize, .map, .{addr, len, flags});
 }
 
-pub fn shareMem(dest_addr_space: AddressSpaceId, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) isize {
+pub fn shareMem(dest_addr_space: AddrSpaceId, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) isize {
     return syscall(isize, .share_mem, .{dest_addr_space, dest_addr, src_addr, len, flags});
 }
 
@@ -190,7 +195,7 @@ pub const NewThreadArgs = extern struct {
     thread_id: ThreadId = undefined,
 
     /// OUT Id of address space of child thread
-    new_address_space_id: AddressSpaceId = undefined,
+    new_address_space_id: AddrSpaceId = undefined,
 };
 
 pub fn newThread(args: *NewThreadArgs) isize {
@@ -198,6 +203,10 @@ pub fn newThread(args: *NewThreadArgs) isize {
 }
 
 pub fn yield() void {
-    _ = syscall(usize, .yield, .{});
+    _ = yieldTo(.nil);
 }
 
+
+pub fn yieldTo(thread: ThreadId) isize {
+    return syscall(isize, .yield, .{thread});
+}

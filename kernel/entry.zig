@@ -69,8 +69,5 @@ fn tryInit() !noreturn {
     try mem.heap.init();
     debug.testing.runTests();
 
-    const init_thread = try Thread.spawnInitThread();
-    init_thread.run();
-
-    unreachable;
+    try Thread.runInitThread();
 }

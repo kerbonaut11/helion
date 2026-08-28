@@ -3,6 +3,7 @@ const kernel = @import("kernel");
 const debug = kernel.debug;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
+const ipc = kernel.ipc;
 const paging = kernel.mem.paging;
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
@@ -11,7 +12,6 @@ const UserSlice = kernel.mem.UserSlice;
 const usrlib = @import("usrlib");
 const MapFlags = usrlib.MapFlags;
 const NewThreadArgs = usrlib.NewThreadArgs;
-const AddressSpaceId = usrlib.AddressSpaceId;
 
 pub const Number = usrlib.SyscallNumber;
 
@@ -22,6 +22,8 @@ pub fn do(num: Number, args: [6]usize) usize {
         .share_mem => call(shareMem, args),
         .new_thread => call(newThread, args),
         .yield => call(yield, args),
+        .send => call(send, args),
+        .receive => call(receive, args),
         _ => @panic("todo")
     };
 }
@@ -31,6 +33,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
     for (0..buf.len()) |i| {
         try debug.log_writer.writeByte(try buf.get(i));
     }
+    try debug.log_writer.flush();
 }
 
 fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
@@ -46,7 +49,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
     try addr_space.map(addr, len, page_flags);
 }
 
-fn shareMem(dest_addr_space_id: AddressSpaceId, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
+fn shareMem(dest_addr_space_id: AddrSpace.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
     std.log.debug("mem_share dest_addr: {x} src_addr: {x} len: {} flags: {}", .{dest_addr, src_addr, len, flags});
 
     const src_addr_space = Thread.current().addr_space;
@@ -76,10 +79,33 @@ fn newThread(args_addr: VirtAddr) !void {
     try usr_args.set(0, args);
 }
 
-fn yield() !void {
-    Thread.schedule.switchThread();
+fn send(receiver_id: Thread.Id) !void {
+    std.log.debug("send receiver: {}", .{receiver_id});
+
+    const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
+
+    try ipc.send(receiver);
 }
 
+fn receive() !void {
+    std.log.debug("receive", .{});
+
+    try ipc.receive();
+}
+
+fn yield(to: Thread.Id) !void {
+    std.log.debug("syscall to: {}", .{to});
+
+    const thread = switch (to) {
+        .nil => @panic("todo"),
+        else => Thread.byId(to) orelse return error.ThreadNotFound,
+    };
+
+    if (!thread.pinForSwitch(.ready)) return error.NotReady;
+    thread.switchTo(.ready);
+
+    // TODO return 0
+}
 
 
 pub inline fn call(comptime f: anytype, params: [6]usize) usize {
@@ -87,7 +113,7 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        if (field.type == AddressSpaceId) {
+        if (field.type == AddrSpace.Id or field.type == Thread.Id) {
             const low = @as(u32, @truncate(params[i]));
             args[i] = @enumFromInt(@as(i32, @bitCast(low)));
         } else {
@@ -101,7 +127,6 @@ pub inline fn call(comptime f: anytype, params: [6]usize) usize {
     };
 
     return switch (@TypeOf(res)) {
-        AddressSpaceId => @intFromEnum(res),
         void => 0,
         else => res,
     };

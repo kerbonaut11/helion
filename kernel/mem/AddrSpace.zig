@@ -23,7 +23,7 @@ lock: Mutex = .{},
 id: Id,
 root_table: Table,
 
-const Id = usrlib.AddressSpaceId;
+pub const Id = usrlib.AddrSpaceId;
 
 pub fn byId(id: Id) !*AddrSpace {
     if (id == .self) return Thread.current().addr_space;

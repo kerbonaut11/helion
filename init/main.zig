@@ -31,6 +31,7 @@ export const header linksection(".header") = InitHeader {
 };
 
 export var stack: [0x20000]u8 align(16) = undefined;
+export var stack2: [0x20000]u8 align(16) = undefined;
 
 export fn _start() callconv(.naked) noreturn {
     asm volatile (
@@ -43,14 +44,27 @@ export fn _start() callconv(.naked) noreturn {
 export fn main() noreturn {
     _ = usrlib.printDebug("Hello, World!\n");
 
-    const entry = 0x1_000;
-    var args = usrlib.NewThreadArgs{.new_address_space = true, .entry = entry};
+    var args = usrlib.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
     _ = usrlib.newThread(&args);
-    const addr_space = args.new_address_space_id;
 
-    const data = @as([*]u8, @ptrFromInt(0x1000));
-    _ = usrlib.map(@ptrCast(data), 0x1000, .{.write = true,});
-    _ = usrlib.shareMem(addr_space, @ptrFromInt(entry), @ptrCast(data), 0x1000, .{.write = true, .exec = true});
+    _ = usrlib.syscall(usize, .send, .{args.thread_id});
+    _ = usrlib.printDebug("send\n");
+    _ = usrlib.yieldTo(args.thread_id);
 
     while (true) {}
+}
+
+fn testRecv() callconv(.naked) void {
+    asm volatile (
+        \\ lla sp, stack2+%[stack_size]
+        \\ jal testRecvInner
+        :: [stack_size] "i" (stack2.len)
+    );
+}
+
+export fn testRecvInner() noreturn {
+    _ = usrlib.syscall(usize, .receive, .{});
+    _ = usrlib.printDebug("received\n");
+    _ = usrlib.yieldTo(@enumFromInt(0));
+   while (true) {}
 }

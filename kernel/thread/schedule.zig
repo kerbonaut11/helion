@@ -27,9 +27,9 @@ pub fn addThread(thread: *Thread) !Thread.Id {
     return try thread_list.alloc(thread);
 }
 
-pub fn threadById() ?*Thread {
+pub fn threadById(id: Thread.Id) ?*Thread {
     lock.aquire();
     defer lock.release();
 
-    return try thread_list.get();
+    return thread_list.get(id);
 }

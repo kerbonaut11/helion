@@ -12,6 +12,7 @@ const paging = kernel.mem.paging;
 const mem = kernel.mem;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
+const Mutex = kernel.sync.Mutex;
 const Atomic = kernel.sync.Atomic;
 const Thread = @This();
 
@@ -21,8 +22,23 @@ pub const arch = switch (kernel.arch) {
 
 pub const schedule = @import("schedule.zig");
 
-pub const WaitState = union(enum) {
-    inactive,
+pub const State = enum(u32) {
+    /// Ready to run again
+    ready,
+    /// Runnig on cpu
+    runnig,
+    pinned,
+    suspened,
+
+    /// Waiting for send
+    blocked_receiving,
+    /// Transfer operation in progress
+    receiving,
+
+    /// Waiting for receive
+    blocked_sending,
+    /// Transfer operation in progress
+    sending,
 };
 
 pub const Id = usrlib.ThreadId;
@@ -42,10 +58,14 @@ kernel_stack_top: VirtAddr,
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
 
-/// CPU the threadess runs on
-cpu: Atomic(?*Cpu) = .init(null),
+state: Atomic(State) = .init(.suspened),
 
-exited_in_syscall: bool = false,
+/// CPU the threadess runs on
+cpu: ?*Cpu = null,
+
+/// Threads that send to this
+blocked_sending: kernel.Queue(*Thread) = .empty,
+blocked_sending_lock: Mutex = .{},
 
 /// Create new threadess
 /// Creates new AddrSpace if null
@@ -59,6 +79,7 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
         .id = try schedule.addThread(thread),
+        .state = .init(.ready)
     };
 
     return thread;
@@ -66,27 +87,23 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
 
 pub const byId = schedule.threadById;
 
-pub fn run(thread: *Thread) noreturn {
-    thread.makeCurrent();
-
-    arch.returnFromTrap();
-}
-
-pub fn spawnInitThread() !*Thread {
+pub fn runInitThread() !noreturn {
     const thread = try Thread.init(null);
+
+    setCurrentPointer(thread);
+    thread.addr_space.makeCurrent();
 
     try thread.mapInit();
 
-    thread.cpu.raw = try Cpu.init();
+    thread.cpu = try Cpu.init();
+    thread.state.raw = .runnig;
 
-    return thread;
+    arch.returnFromTrap();
 }
 
 /// Map init executable to memory
 fn mapInit(thread: *Thread) !void {
     const InitHeader = usrlib.InitHeader;
-
-    thread.makeCurrent();
 
     var paddr = mem.init_paddr orelse return error.InitNotFound;
 
@@ -117,9 +134,38 @@ fn mapInit(thread: *Thread) !void {
     thread.regs.pc = @intFromPtr(header.entry);
 }
 
-pub fn makeCurrent(thread: *Thread) void {
-    thread.addr_space.makeCurrent();
+/// Atomic cas on state
+/// Returns true and sets new state if state is equal to 'from'
+pub fn changeState(thread: *Thread, from: State, to: State) bool {
+    return thread.state.cmpxchgStrong(from, to, .monotonic, .monotonic) == null;
+}
 
+/// Make sure no other cpu tries to switch to this thread
+/// Returns false if state is not equal to expected_state
+pub fn pinForSwitch(thread: *Thread, expected_state: State) bool {
+    return thread.changeState(expected_state, .pinned);
+}
+
+/// Must be pinned using pinForSwitch
+/// Make thread new current thread and run it
+/// Set state of current thread to 'new_state'
+pub fn switchTo(thread: *Thread, new_state: State) void {
+    const old = Thread.current();
+
+    thread.cpu = old.cpu;
+    old.cpu = null;
+
+    debug.assertEq(thread.state.swap(.runnig, .monotonic), .pinned);
+
+    thread.addr_space.makeCurrent();
+    setCurrentPointer(thread);
+
+    debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
+
+    arch.returnFromTrap();
+}
+
+fn setCurrentPointer(thread: *Thread) void {
     switch (kernel.arch) {
         .riscv => {
             asm volatile ("mv tp, %[thread]" :: [thread] "r" (thread));
@@ -128,8 +174,14 @@ pub fn makeCurrent(thread: *Thread) void {
     }
 }
 
+
 pub fn current() *Thread {
     return switch (kernel.arch) {
         .riscv => asm("" : [tp] "={tp}" (->*Thread)),
     };
 }
+
+/// Run other pinned thread 
+/// When the scheduler runs this thread again, the function returns
+/// Set state of current thread to 'new_state'
+pub const switchInSyscall = arch.switchInSyscall;
