@@ -26,7 +26,7 @@ pub fn call(receiver: *Thread) !void {
     try blockedSend(receiver, true);
 }
 
-fn blockedSend(receiver: *Thread, is_call: bool) !void {
+fn blockedSend(receiver: *Thread, is_call: bool) !noreturn {
     const sender = Thread.current();
 
     sender.state_data = .{.blocked_sending = .{.is_call = is_call}};
@@ -37,9 +37,9 @@ fn blockedSend(receiver: *Thread, is_call: bool) !void {
 
     if (receiver.pinForSwitch(.ready)) {
         Thread.switchTo(receiver, .blocked_sending);
-    } else {
-        @panic("todo run scheduler");
-    }
+    } 
+
+    Thread.schedule.getNextThread().switchTo(.blocked_sending);
 }
 
 fn callNonBlocking(receiver: *Thread) !bool {
@@ -58,7 +58,7 @@ fn callNonBlocking(receiver: *Thread) !bool {
 pub fn receive() !void {
     if (try receiveNonBlocking()) return;
 
-    @panic("todo run scheduler");
+    Thread.schedule.getNextThread().switchTo(.blocked_receiving);
 }
 
 fn receiveNonBlocking() !bool {

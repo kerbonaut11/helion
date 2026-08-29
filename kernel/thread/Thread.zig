@@ -78,6 +78,13 @@ state_data: union {
 blocked_sending: kernel.Queue(*Thread) = .empty,
 blocked_sending_lock: Mutex = .{},
 
+/// Value used by scheduler to select next thread to run 
+/// Increased when thread is running and decreased when inactive
+/// Doesnt not take last time since active into acount
+time_balance: i64 = 0,
+/// Time when the thread became active/inactive
+active_time_stamp: schedule.TimeVal,
+
 /// Create new threadess
 /// Creates new AddrSpace if null
 pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
@@ -90,7 +97,8 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
         .kernel_stack_top = try mem.allocKernelStack(),
         .regs = .init(),
         .id = try schedule.addThread(thread),
-        .state = .init(.ready)
+        .state = .init(.ready),
+        .active_time_stamp = schedule.getTime(),
     };
 
     return thread;
@@ -160,16 +168,18 @@ pub fn pinForSwitch(thread: *Thread, expected_state: State) bool {
 /// Must be pinned using pinForSwitch
 /// Make thread new current thread and run it
 /// Set state of current thread to 'new_state'
-pub fn switchTo(thread: *Thread, new_state: State) void {
+pub fn switchTo(new: *Thread, new_state: State) noreturn {
     const old = Thread.current();
 
-    thread.cpu = old.cpu;
+    new.cpu = old.cpu;
     old.cpu = null;
 
-    debug.assertEq(thread.state.swap(.runnig, .monotonic), .pinned);
+    debug.assertEq(new.state.swap(.runnig, .monotonic), .pinned);
 
-    thread.addr_space.makeCurrent();
-    setCurrentPointer(thread);
+    new.addr_space.makeCurrent();
+    setCurrentPointer(new);
+
+    schedule.updateSwitchTime(old, new);
 
     debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
 
@@ -196,3 +206,5 @@ pub fn current() *Thread {
 /// When the scheduler runs this thread again, the function returns
 /// Set state of current thread to 'new_state'
 pub const switchInSyscall = arch.switchInSyscall;
+
+pub const getTimeBalance = schedule.getTimeBalance;
