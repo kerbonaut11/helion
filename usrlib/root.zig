@@ -4,92 +4,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 
 const arch = switch (builtin.cpu.arch) {
-    .riscv64 => struct {
-        fn syscall0(num: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall1(num: usize, a0: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0)
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall2(num: usize, a0: usize, a1: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0),
-                  [a1] "{a2}" (a1),
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall3(num: usize, a0: usize, a1: usize, a2: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0),
-                  [a1] "{a2}" (a1),
-                  [a2] "{a3}" (a2),
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall4(num: usize, a0: usize, a1: usize, a2: usize, a3: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0),
-                  [a1] "{a2}" (a1),
-                  [a2] "{a3}" (a2),
-                  [a3] "{a4}" (a3),
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall5(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0),
-                  [a1] "{a2}" (a1),
-                  [a2] "{a3}" (a2),
-                  [a3] "{a4}" (a3),
-                  [a4] "{a5}" (a4),
-                : .{.memory = true}
-            );
-        }
-
-        fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usize, a5: usize) usize {
-            return asm volatile (
-                \\ ecall
-                : [ret] "={a0}" (->usize)
-                : [num] "{a0}" (num),
-                  [a0] "{a1}" (a0),
-                  [a1] "{a2}" (a1),
-                  [a2] "{a3}" (a2),
-                  [a3] "{a4}" (a3),
-                  [a4] "{a5}" (a4),
-                  [a5] "{a6}" (a5),
-                : .{.memory = true}
-            );
-        }
-    },
-
+    .riscv64 => @import("riscv.zig"),
     else => struct {},
 };
 
@@ -103,6 +18,8 @@ pub const SyscallNumber = enum(usize) {
 
     send,
     receive,
+    call,
+    reply,
 
     _,
 };
@@ -153,7 +70,7 @@ pub inline fn syscall(comptime T: type, num: SyscallNumber, args: anytype) T {
 
     const res: usize = @call(.always_inline, func, raw_args);
 
-    return formWord(T, res);
+    return fromWord(T, res);
 }
 
 
@@ -204,6 +121,46 @@ pub fn yieldTo(thread: ThreadId) isize {
     return syscall(isize, .yield, .{thread});
 }
 
+pub fn send(receiver: ThreadId, message: anytype) isize {
+    return arch.ipc(
+        .send,
+        receiver,
+        @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
+        0, undefined
+    );
+}
+
+pub fn call(comptime R: type, receiver: ThreadId, message: anytype) R {
+    var out: R = undefined;
+    _ = arch.ipc(
+        .call,
+        receiver,
+        @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
+        @divExact(@sizeOf(R), @sizeOf(usize)), @ptrCast(&out),
+    );
+    return out;
+}
+
+pub fn reply(receiver: ThreadId, message: anytype) isize {
+    return arch.ipc(
+        .reply,
+        receiver,
+        @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
+        0, undefined
+    );
+}
+
+pub fn receive(comptime T: type) struct{ThreadId, T} {
+    var out: T = undefined;
+    const res = arch.ipc(
+        .receive,
+        undefined,
+        0, undefined,
+        @divExact(@sizeOf(T), @sizeOf(usize)), @ptrCast(&out),
+    );
+    return .{@enumFromInt(res), out};
+}
+
 /// Convert val to syscall arg / message word
 pub inline fn toWord(val: anytype) usize {
     var word: usize = 0;
@@ -212,7 +169,7 @@ pub inline fn toWord(val: anytype) usize {
 }
 
 /// Convert syscall arg / message word to val
-pub inline fn formWord(comptime T: type, word: usize) T {
+pub inline fn fromWord(comptime T: type, word: usize) T {
     var val: T = undefined;
     @memcpy(std.mem.asBytes(&val), std.mem.asBytes(&word)[0..@sizeOf(T)]);
     return val;

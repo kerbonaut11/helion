@@ -1,3 +1,4 @@
+const std = @import("std");
 const usrlib = @import("usrlib");
 
 pub const InitHeader = extern struct {
@@ -47,8 +48,8 @@ export fn main() noreturn {
     var args = usrlib.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
     _ = usrlib.newThread(&args);
 
-    _ = usrlib.syscall(usize, .send, .{args.thread_id});
-    _ = usrlib.printDebug("send\n");
+    const res =  usrlib.call(usize, args.thread_id, @as(usize, 67));
+    debug("call {}\n", .{res});
     _ = usrlib.yieldTo(args.thread_id);
 
     while (true) {}
@@ -63,8 +64,16 @@ fn testRecv() callconv(.naked) void {
 }
 
 export fn testRecvInner() noreturn {
-    _ = usrlib.syscall(usize, .receive, .{});
-    _ = usrlib.printDebug("received\n");
+    const receiver, const val = usrlib.receive(usize);
+    debug("received {} from {}\n", .{val, receiver});
+    _ = usrlib.reply(@enumFromInt(0), val+2);
+    debug("replied\n", .{});
     _ = usrlib.yieldTo(@enumFromInt(0));
    while (true) {}
+}
+
+fn debug(comptime fmt: []const u8, args: anytype) void {
+    var buf: [1024]u8 = undefined;
+    const msg = std.fmt.bufPrint(&buf, fmt, args) catch return;
+    _ = usrlib.printDebug(msg);
 }

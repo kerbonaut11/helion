@@ -4,53 +4,95 @@ const debug = kernel.debug;
 const Thread = kernel.Thread;
 
 pub fn send(receiver: *Thread) !void {
-    if (trySend(receiver)) |_| {
-        return;
-    } else |err| {
-        if (err != error.WouldBlock) return;
-    }
+    if (try sendNonBlocking(receiver)) return;
+
+    try blockedSend(receiver, false);
+}
+
+fn sendNonBlocking(receiver: *Thread) !bool {
+    if (!receiver.changeState(.blocked_receiving, .receiving)) return false;
+
+    const sender = Thread.current();
+    Thread.Regs.copyMessage(sender, &receiver.regs);
+
+    debug.assert(receiver.changeState(.receiving, .ready));
+
+    return true;
+}
+
+pub fn call(receiver: *Thread) !void {
+    if (try callNonBlocking(receiver)) return; 
+
+    try blockedSend(receiver, true);
+}
+
+fn blockedSend(receiver: *Thread, is_call: bool) !void {
+    const sender = Thread.current();
+
+    sender.state_data = .{.blocked_sending = .{.is_call = is_call}};
 
     receiver.blocked_sending_lock.aquire();
     try receiver.blocked_sending.push(gpa, Thread.current());
     receiver.blocked_sending_lock.release();
 
     if (receiver.pinForSwitch(.ready)) {
-        receiver.switchTo(.blocked_sending);
+        Thread.switchTo(receiver, .blocked_sending);
     } else {
         @panic("todo run scheduler");
     }
 }
 
-fn trySend(receiver: *Thread) !void {
-    if (!receiver.changeState(.blocked_receiving, .receiving)) return error.WouldBlock;
+fn callNonBlocking(receiver: *Thread) !bool {
+    if (!receiver.changeState(.blocked_receiving, .receiving)) return false;
 
     const sender = Thread.current();
     Thread.Regs.copyMessage(sender, &receiver.regs);
 
-    debug.assert(receiver.changeState(.receiving, .ready));
+    sender.state_data = .{.waiting_for_reply = .{.callee = receiver}};
+    debug.assert(receiver.pinForSwitch(.receiving));
+    receiver.switchTo(.waiting_for_reply);
+
+    return true;
 }
 
 pub fn receive() !void {
-    if (tryReceive()) |_| {
-        return;
-    } else |err| {
-        if (err != error.WouldBlock) return;
-    }
+    if (try receiveNonBlocking()) return;
 
     @panic("todo run scheduler");
 }
 
-fn tryReceive() !void {
+fn receiveNonBlocking() !bool {
     const receiver = Thread.current();
 
     receiver.blocked_sending_lock.aquire();
     defer receiver.blocked_sending_lock.release();
 
-    const sender = receiver.blocked_sending.pop() orelse return error.WouldBlock;
+    const sender = receiver.blocked_sending.pop() orelse return false;
 
     while (!sender.changeState(.blocked_sending, .sending)) {}
 
     Thread.Regs.copyMessage(sender, &receiver.regs);
 
-    debug.assert(sender.changeState(.sending, .ready));
+    if (sender.state_data.blocked_sending.is_call) {
+        sender.state_data = .{.waiting_for_reply = .{.callee = receiver}};
+        debug.assert(sender.changeState(.sending, .waiting_for_reply));
+    } else {
+        debug.assert(sender.changeState(.sending, .ready));
+    }
+
+    return true;
+}
+
+pub fn reply(caller: *Thread) !void {
+    const callee = Thread.current();
+
+    if (!caller.changeState(.waiting_for_reply, .receiving)) return error.UnwantedReply;
+    if (callee != caller.state_data.waiting_for_reply.callee) {
+        debug.assert(caller.changeState(.receiving, .waiting_for_reply));
+        return error.UnwantedReply;
+    }
+
+    Thread.Regs.copyMessage(callee, &caller.regs);
+
+    debug.assert(caller.changeState(.receiving, .ready));
 }

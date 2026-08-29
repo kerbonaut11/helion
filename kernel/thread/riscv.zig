@@ -40,13 +40,14 @@ pub const Regs = struct {
         };
     }
 
-    pub fn copyMessage(sender_thread: *const Thread, receiver_regs: *Regs) void {
-        const sender_regs = &sender_thread.regs;
+    pub fn copyMessage(sender: *Thread, receiver_regs: *Regs) void {
+        // success return code
+        sender.regs.x[a0_idx] = 0;
 
-        receiver_regs.x[a0_idx] = @intCast(@intFromEnum(sender_thread.id));
+        receiver_regs.x[a0_idx] = @intCast(@intFromEnum(sender.id));
 
         for (a0_idx+1..a0_idx+8) |i| {
-            receiver_regs.x[i] = sender_regs.x[i];
+            receiver_regs.x[i] = sender.regs.x[i];
         }
     }
 };

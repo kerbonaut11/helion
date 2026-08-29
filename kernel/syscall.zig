@@ -17,13 +17,16 @@ pub const Number = usrlib.SyscallNumber;
 
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
-        .print_debug => call(printDebug, args),
-        .map => call(map, args),
-        .share_mem => call(shareMem, args),
-        .new_thread => call(newThread, args),
-        .yield => call(yield, args),
-        .send => call(send, args),
-        .receive => call(receive, args),
+        .print_debug => wrap(printDebug, args),
+        .map => wrap(map, args),
+        .share_mem => wrap(shareMem, args),
+        .new_thread => wrap(newThread, args),
+        .yield => wrap(yield, args),
+
+        .send => wrap(send, args),
+        .receive => wrap(receive, args),
+        .reply => wrap(reply, args),
+        .call => wrap(call, args),
         _ => @panic("todo")
     };
 }
@@ -37,7 +40,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
 }
 
 fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("map addr: {x} len: {} flags: {}", .{addr, len, flags});
+    std.log.debug("map(addr: {x} len: {} flags: {})", .{addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
@@ -50,7 +53,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
 }
 
 fn shareMem(dest_addr_space_id: AddrSpace.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("mem_share dest_addr: {x} src_addr: {x} len: {} flags: {}", .{dest_addr, src_addr, len, flags});
+    std.log.debug("mem_share(dest_addr: {x} src_addr: {x} len: {} flags: {})", .{dest_addr, src_addr, len, flags});
 
     const src_addr_space = Thread.current().addr_space;
     const dest_addr_space = try AddrSpace.byId(dest_addr_space_id);
@@ -80,7 +83,7 @@ fn newThread(args_addr: VirtAddr) !void {
 }
 
 fn send(receiver_id: Thread.Id) !void {
-    std.log.debug("send receiver: {}", .{receiver_id});
+    std.log.debug("send(receiver: {})", .{receiver_id});
 
     const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
 
@@ -88,13 +91,29 @@ fn send(receiver_id: Thread.Id) !void {
 }
 
 fn receive() !void {
-    std.log.debug("receive", .{});
+    std.log.debug("receive()", .{});
 
     try ipc.receive();
 }
 
+fn call(receiver_id: Thread.Id) !void {
+    std.log.debug("call(receiver: {})", .{receiver_id});
+
+    const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
+
+    try ipc.call(receiver);
+}
+
+fn reply(caller_id: Thread.Id) !void {
+    std.log.debug("reply(caller: {})", .{caller_id});
+
+    const caller = Thread.byId(caller_id) orelse return error.ThreadNotFound;
+
+    try ipc.reply(caller);
+}
+
 fn yield(to: Thread.Id) !void {
-    std.log.debug("syscall to: {}", .{to});
+    std.log.debug("yield(to: {})", .{to});
 
     const thread = switch (to) {
         .nil => @panic("todo"),
@@ -108,12 +127,12 @@ fn yield(to: Thread.Id) !void {
 }
 
 
-pub inline fn call(comptime f: anytype, params: [6]usize) usize {
+pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     const Args = std.meta.ArgsTuple(@TypeOf(f));
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        args[i] = usrlib.formWord(field.type, params[i]);
+        args[i] = usrlib.fromWord(field.type, params[i]);
     }
 
     const res = @call(.auto, f, args) catch |err| {

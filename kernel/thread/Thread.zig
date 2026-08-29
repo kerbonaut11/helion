@@ -39,6 +39,8 @@ pub const State = enum(u32) {
     blocked_sending,
     /// Transfer operation in progress
     sending,
+
+    waiting_for_reply,
 };
 
 pub const Regs = arch.Regs;
@@ -60,10 +62,17 @@ kernel_stack_top: VirtAddr,
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
 
-state: Atomic(State) = .init(.suspened),
-
 /// CPU the threadess runs on
 cpu: ?*Cpu = null,
+
+state: Atomic(State) = .init(.suspened),
+
+state_data: union {
+    _: void,
+
+    blocked_sending: struct{is_call: bool},
+    waiting_for_reply: struct{callee: *Thread},
+} = .{._ = {}},
 
 /// Threads that send to this
 blocked_sending: kernel.Queue(*Thread) = .empty,
