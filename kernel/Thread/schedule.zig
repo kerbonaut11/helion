@@ -12,12 +12,13 @@ var next_idx: usize = 0;
 var thread_list: kernel.HandleList(Thread, Thread.Id)  = .empty;
 
 /// Returns next thread the scheduler wants to run
-pub fn getNextThread() *Thread {
+/// Consider current if not null
+pub fn getNextThread(current: ?*Thread) *Thread {
     lock.aquire();
     defer lock.release();
 
-    var lowest_balance: i64 = std.math.maxInt(i64);
-    var lowest_balanced_thread: ?*Thread = null;
+    var lowest_balance: i64 = if (current) |t| t.time_balance else std.math.maxInt(i64);
+    var lowest_balanced_thread  = current;
 
     for (thread_list.inner.items) |entry| {
         const thread = entry orelse continue;
@@ -29,8 +30,8 @@ pub fn getNextThread() *Thread {
             continue;
         }
 
-        if (lowest_balanced_thread) |lowest| {
-            debug.assert(lowest.changeState(.pinned, .ready));
+        if (lowest_balanced_thread != null and lowest_balanced_thread != current) {
+            debug.assert(lowest_balanced_thread.?.changeState(.pinned, .ready));
         }
 
         lowest_balanced_thread = thread;
@@ -56,20 +57,50 @@ pub fn threadById(id: Thread.Id) ?*Thread {
     return thread_list.get(id);
 }
 
+pub fn timerInterrupt() noreturn {
+    const current = Thread.current();
+
+    current.time_balance += timeToBalance(getTime() - current.active_time_stamp);
+    current.active_time_stamp = getTime();
+
+    const next = Thread.schedule.getNextThread(current);
+
+    setTimer();
+
+    if (next == current) {
+        Thread.arch.returnFromTrap();
+    } else {
+        std.log.debug("switching to {}", .{next.id});
+        next.switchTo(.ready);
+    }
+}
+
+fn setTimer() void {
+    switch (kernel.arch) {
+        .riscv => {
+            kernel.riscv.sbi.setTimer(tick_freq / interrupt_freq + getTicks());
+        }
+    }
+}
+
+/// speed of ticks in Hz
+pub var tick_freq: u64 = undefined;
+/// speed of timer interrupts in Hz
+const interrupt_freq = 10;
+
 /// Time in nanoseconds
 pub const TimeVal = u64;
 
 /// Get time for scheduling
 pub fn getTime() TimeVal {
-    const freq: TimeVal = 0x989680;
-    const ns_per_tick: TimeVal = std.time.ns_per_s / freq;
+    const ns_per_tick: TimeVal = std.time.ns_per_s / tick_freq;
 
     return getTicks() * ns_per_tick;
 }
 
 pub fn getTicks() u64 {
     return switch (kernel.arch) {
-        .riscv => asm ("rdtime %[out]" : [out] "=r" (->TimeVal)),
+        .riscv => kernel.riscv.csr.read(.time),
     };
 }
 

@@ -6,9 +6,9 @@ const PhysAddr = kernel.mem.PhysAddr;
 const VirtAddr = kernel.mem.VirtAddr;
 const usrlib = @import("usrlib");
 
-pub const Table = @import("Table.zig");
+pub const Table = @import("paging/Table.zig");
 
-pub const map = @import("map.zig");
+pub const map = @import("paging/map.zig");
 pub const rawMap = map.rawMap;
 pub const rawMapTo = map.rawMapTo;
 pub const kernelMapTo = map.kernelMapTo;
@@ -22,7 +22,7 @@ pub const num_levels = 4;
 pub const root_level = num_levels-1;
 
 pub const arch = switch (kernel.arch) {
-    .riscv => @import("riscv.zig"),
+    .riscv => @import("paging/riscv.zig"),
 };
 
 /// Permission/Protections for a page

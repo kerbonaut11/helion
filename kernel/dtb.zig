@@ -203,6 +203,8 @@ fn parseRoot(p: *Parser) !void {
             try parseReservedMemory(p, &reserved_regions);
         } else if (std.mem.eql(u8, name, "chosen")) {
             try parseChosen(p);
+        } else if (std.mem.eql(u8, name, "cpus")) {
+            try parseCpus(p);
         } else if (std.mem.startsWith(u8, name, "memory")) {
             try parseMemory(p, &regions);
         } else {
@@ -253,6 +255,27 @@ fn parseMemoryRegionReg(p: *Parser, out: *std.ArrayList(MemRegion)) !void {
         const addr, const size = p.regEntry(i);
         try out.append(.failing, .{.start = addr, .end = addr+size});
     }
+}
+
+fn parseCpus(p: *Parser) !void {
+    while (try p.nextProperty()) |name| {
+        if (std.mem.eql(u8, name, "timebase-frequency")) {
+            kernel.Thread.schedule.tick_freq = p.propertyVal(u32);
+        }
+    }
+
+    _ = (try p.nextNode()).?;
+    try parseCpu(p);
+
+    while (try p.nextNode()) |_| try parseUnknown(p);
+}
+
+fn parseCpu(p: *Parser) !void {
+    while (try p.nextProperty()) |name| {
+        _ = name;
+    }
+
+    while (try p.nextNode()) |_| try parseUnknown(p);
 }
 
 

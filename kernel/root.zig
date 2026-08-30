@@ -9,13 +9,13 @@ pub const arch: enum{riscv} = switch (@import("builtin").cpu.arch) {
     .riscv64 => .riscv,
     else => unreachable,
 };
-pub const riscv = @import("riscv/root.zig");
-pub const mem = @import("mem/root.zig");
+pub const riscv = @import("riscv.zig");
+pub const mem = @import("mem.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
 pub const dtb = @import("dtb.zig");
-pub const ipc = @import("ipc/root.zig");
-pub const Thread = @import("thread/Thread.zig");
+pub const ipc = @import("ipc.zig");
+pub const Thread = @import("Thread.zig");
 pub const RefCount = @import("RefCount.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");

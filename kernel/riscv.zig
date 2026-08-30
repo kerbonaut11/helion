@@ -1,2 +1,2 @@
-pub const csr = @import("csr.zig");
-pub const sbi = @import("sbi.zig");
+pub const csr = @import("riscv/csr.zig");
+pub const sbi = @import("riscv/sbi.zig");

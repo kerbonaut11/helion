@@ -17,10 +17,10 @@ const Atomic = kernel.sync.Atomic;
 const Thread = @This();
 
 pub const arch = switch (kernel.arch) {
-    .riscv => @import("riscv.zig"),
+    .riscv => @import("Thread/riscv.zig"),
 };
 
-pub const schedule = @import("schedule.zig");
+pub const schedule = @import("Thread/schedule.zig");
 
 pub const State = enum(u32) {
     /// Ready to run again
@@ -170,6 +170,7 @@ pub fn pinForSwitch(thread: *Thread, expected_state: State) bool {
 /// Set state of current thread to 'new_state'
 pub fn switchTo(new: *Thread, new_state: State) noreturn {
     const old = Thread.current();
+    debug.assert(new != old);
 
     new.cpu = old.cpu;
     old.cpu = null;

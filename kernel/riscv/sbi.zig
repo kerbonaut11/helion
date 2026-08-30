@@ -10,6 +10,7 @@ const Result = extern struct {
 
 const EID = enum(usize) {
     console = 0x4442434E,
+    time = 0x54494D45,
     base = 0x10,
 };
 
@@ -47,6 +48,10 @@ pub fn extensionSupported(eid: EID) bool {
 
 pub fn printCh(byte: u8) void {
     _ = kernel.riscv.sbi.call(.console, 2, .{byte});
+}
+
+pub fn setTimer(time: u64) void {
+    _ = kernel.riscv.sbi.call(.time, 0, .{time});
 }
 
 pub fn printStr(str: []const u8) void {

@@ -39,7 +39,7 @@ fn blockedSend(receiver: *Thread, is_call: bool) !noreturn {
         Thread.switchTo(receiver, .blocked_sending);
     } 
 
-    Thread.schedule.getNextThread().switchTo(.blocked_sending);
+    Thread.schedule.getNextThread(null).switchTo(.blocked_sending);
 }
 
 fn callNonBlocking(receiver: *Thread) !bool {
@@ -58,7 +58,7 @@ fn callNonBlocking(receiver: *Thread) !bool {
 pub fn receive() !void {
     if (try receiveNonBlocking()) return;
 
-    Thread.schedule.getNextThread().switchTo(.blocked_receiving);
+    Thread.schedule.getNextThread(null).switchTo(.blocked_receiving);
 }
 
 fn receiveNonBlocking() !bool {

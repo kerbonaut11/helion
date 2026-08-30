@@ -48,11 +48,8 @@ export fn main() noreturn {
     var args = usrlib.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
     _ = usrlib.newThread(&args);
 
-    _ = usrlib.yieldTo(args.thread_id);
-
     const res =  usrlib.call(usize, args.thread_id, @as(usize, 67));
     debug("call {}\n", .{res});
-    _ = usrlib.yieldTo(args.thread_id);
 
     while (true) {}
 }
@@ -70,7 +67,6 @@ export fn testRecvInner() noreturn {
     debug("received {} from {}\n", .{val, receiver});
     _ = usrlib.reply(@enumFromInt(0), val+2);
     debug("replied\n", .{});
-    _ = usrlib.yieldTo(@enumFromInt(0));
    while (true) {}
 }
 

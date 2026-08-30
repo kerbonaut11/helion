@@ -5,12 +5,13 @@ const Thread = kernel.Thread;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
 const syscall = kernel.syscall;
+const debug = kernel.debug;
 
 const num_regs = 32;
 pub fn initInterrupts() void {
     csr.set(.sstatus, 1 << @bitOffsetOf(csr.Status, "access_user_memory"));
     csr.clear(.sstatus, 1 << @bitOffsetOf(csr.Status, "supervisor_interrupt_enable"));
-    csr.write(.sie, 0);
+    csr.write(.sie, std.math.maxInt(usize));
     csr.write(.stvec, @intFromPtr(&trapHandler));
 }
 
@@ -33,7 +34,7 @@ pub const Regs = struct {
             .x = @splat(0),
             .status = csr.Status{
                 .supervisor_interrupt_enable = false,
-                .supervisor_interrupt_enable_prev = false,
+                .supervisor_interrupt_enable_prev = true,
                 .trap_from_supervisor = false,
                 .access_user_memory = true,
             },
@@ -106,6 +107,8 @@ export fn trapHandlerInner() noreturn {
     // assume all breakpoint are encoded as c.ebreak
     if (cause == .breakpoint) thread.regs.pc += 2; 
 
+    if (cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(cause)));
+
     if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
         if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
             @panic("todo: user memory fault");
@@ -130,6 +133,8 @@ export fn trapHandlerInner() noreturn {
             thread.regs.x[Regs.a0_idx] = syscall.do(num, args);
             returnFromTrap();
         },
+
+        .s_timer_interrupt => Thread.schedule.timerInterrupt(),
 
         else => std.debug.panic("todo: handle {} (stval: {x})", .{cause, csr.read(.stval)})
     }

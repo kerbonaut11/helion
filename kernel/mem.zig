@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub const paging = @import("paging/root.zig");
+pub const paging = @import("mem/paging.zig");
 pub const PageFlags = paging.Flags;
 pub const kernelMapTo = paging.kernelMapTo;
 pub const kernelMap = paging.kernelMap;
@@ -12,19 +12,19 @@ pub const kernel_start_abs = 0xffffffffc0000000;
 pub const phys_mirror_start = 0xffff800000000000;
 pub const mmio_start = 0xffff810000000000;
 
-pub const phys = @import("phys.zig");
+pub const phys = @import("mem/phys.zig");
 
 pub const allocPage = phys.allocPage;
 pub const freePage = phys.freePage;
 pub const Region = phys.Region;
 pub const addRegion = phys.addRegion;
 
-pub const heap = @import("heap.zig");
+pub const heap = @import("mem/heap.zig");
 pub const gpa = heap.allocator;
 
-pub const AddrSpace = @import("AddrSpace.zig");
+pub const AddrSpace = @import("mem/AddrSpace.zig");
 
-pub const user = @import("user.zig");
+pub const user = @import("mem/user.zig");
 pub const UserSlice = user.Slice;
 pub const UserSliceConst = user.SliceConst;
 
