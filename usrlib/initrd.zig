@@ -1,0 +1,15 @@
+pub const Header = extern struct {
+    magic: [6]u8 = "initrd".*,
+    num_files: u32,
+    init_offset: usize,
+    init_size: usize,
+};
+
+pub const FileInfo = extern struct {
+    name_len: u8,
+    name_buf: [32]u8,
+
+    data_size: usize,
+    data_offset: usize,
+};
+

@@ -12,24 +12,24 @@ SECTIONS
   . = 0xffffffffc0000000;
 
   PROVIDE(kernel_start = .);
-  PROVIDE(text_start = .);
   .text ALIGN(0x200000):
   {
+      PROVIDE(text_start = .);
       *(.text.start)
       *(.text .text.*)
   }: text
   PROVIDE(text_end = .);
 
-  PROVIDE(ro_data_start = .);
   .rodata ALIGN(0x200000):
   {
+      PROVIDE(ro_data_start = .);
       *(.rodata .rodata.*)
   }: rodata
   PROVIDE(ro_data_end = .);
 
-  PROVIDE(data_start = .);
   .data ALIGN(0x200000):
   {
+      PROVIDE(data_start = .);
       *(.data .data.*)
   }: data
   PROVIDE(data_end = .);
@@ -40,9 +40,9 @@ SECTIONS
   }: data
   PROVIDE(init_stack_end = .);
 
-  PROVIDE(bss_start = .);
   .bss ALIGN(0x200000) (NOLOAD):
   {
+      PROVIDE(bss_start = .);
       *(.bss .bss.*)
       *(COMMON)
   }: data

@@ -24,8 +24,8 @@ fn call(eid: EID, fid: usize, args: anytype) Result {
 
     asm volatile (
         \\ ecall
-        \\ sd a0, 0(t0)
-        \\ sd a1, 8(t0)
+        \\ sd a0, 0(%[out])
+        \\ sd a1, 8(%[out])
         ::
         [a0] "{a0}" (arg_vals[0]),
         [a1] "{a1}" (arg_vals[1]),

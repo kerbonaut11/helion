@@ -70,6 +70,7 @@ pub fn build(b: *Build) !void {
         .linkage = .static,
     });
     kernel.setLinkerScript(b.path("kernel.ld"));
+    b.installArtifact(kernel);
 
     b.installDirectory(.{
         .source_dir = kernel.getEmittedDocs(),
@@ -77,11 +78,7 @@ pub fn build(b: *Build) !void {
         .install_subdir = "docs",
     });
 
-    const image = b.addObjCopy(kernel.getEmittedBin(), .{.format = .bin});
-
-    const install_kernel = b.addInstallBinFile(image.getOutput(), "Image");
-    b.getInstallStep().dependOn(&install_kernel.step);
-    b.installArtifact(kernel);
+    const kernel_bin = b.addObjCopy(kernel.getEmittedBin(), .{.format = .bin});
 
     const init_elf = b.addExecutable(.{
         .name = "init.elf",
@@ -95,19 +92,28 @@ pub fn build(b: *Build) !void {
     init_elf.root_module.addImport("usrlib", usrlib);
     b.installArtifact(init_elf);
 
-    const init = b.addObjCopy(init_elf.getEmittedBin(), .{.format = .bin});
-    const install_init = b.addInstallBinFile(init.getOutput(), "init");
-    b.getInstallStep().dependOn(&install_init.step);
+    const init_bin = b.addObjCopy(init_elf.getEmittedBin(), .{.format = .bin});
+
+    const mkimg = buildTool(b, "mkimg", "mkimg.zig");
+    const mkimg_cmd = b.addRunArtifact(mkimg);
+    mkimg_cmd.addArg("-k");
+    mkimg_cmd.addFileArg(kernel_bin.getOutput());
+
+    mkimg_cmd.addArg("-f");
+    mkimg_cmd.addPrefixedFileArg("init=", init_bin.getOutput());
+
+    mkimg_cmd.addArg("-o");
+    const image = mkimg_cmd.addOutputFileArg("Image");
+
+    const install_image = b.addInstallFile(image, "Image");
+    b.getInstallStep().dependOn(&install_image.step);
 
     const run = b.addSystemCommand(switch (config.arch) {
         .riscv64 => &.{"qemu-system-riscv64", "-M", "virt", "-kernel"},
         else => unreachable,
     });
 
-    run.addFileArg(image.getOutput());
-
-    run.addArg("-initrd");
-    run.addFileArg(init.getOutput());
+    run.addFileArg(image);
 
     if (b.option(bool, "debug", "") orelse false) {
         run.addArgs(&.{"-s", "-S"});

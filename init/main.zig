@@ -1,44 +1,28 @@
 const std = @import("std");
 const usrlib = @import("usrlib");
 
-pub const InitHeader = extern struct {
-    /// Start of mapping in virtual memory
-    pub const base_addr: usize = 0x10000; 
-
-    pub const magic_val: u32 = @bitCast(@as([4]u8, "init".*));
-
-    magic: u32 = magic_val,
-
-    text_size: *const anyopaque,
-    ro_data_size: *const anyopaque,
-    data_size: *const anyopaque,
-    bss_size: *const anyopaque,
-
-    entry: *const anyopaque,
-};
-
-extern const text_size: u8;
-extern const ro_data_size: u8;
-extern const data_size: u8;
-extern const bss_size: u8;
-
-export const header linksection(".header") = InitHeader {
-    .text_size = @ptrCast(&text_size),
-    .ro_data_size = @ptrCast(&ro_data_size),
-    .data_size = @ptrCast(&data_size),
-    .bss_size = @ptrCast(&bss_size),
-
-    .entry = @ptrCast(&_start)
-};
-
 export var stack: [0x20000]u8 align(16) = undefined;
 export var stack2: [0x20000]u8 align(16) = undefined;
 
-export fn _start() callconv(.naked) noreturn {
+export fn _start() linksection(".text.start") callconv(.naked) noreturn {
     asm volatile (
+        \\ li a0, %[sys_map] 
+        \\ lla a1, bss_start 
+        \\ lla a2, bss_size 
+        \\ li a3, %[bss_flags]
+        \\ ecall
+
+        \\.clear_bss_loop:
+        \\ sd zero, 0(a1)
+        \\ addi a1, a1, 8
+        \\ addi a2, a2, -8
+        \\ bnez a2, .clear_bss_loop
+
         \\ lla sp, stack+%[stack_size]
         \\ jal main
-        :: [stack_size] "i" (stack.len)
+        :: [stack_size] "i" (stack.len),
+           [bss_flags] "i" (usrlib.MapFlags{.write = true}),
+           [sys_map] "i" (usrlib.SyscallNumber.map)
     );
 }
 

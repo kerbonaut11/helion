@@ -136,7 +136,7 @@ export fn trapHandlerInner() noreturn {
 
         .s_timer_interrupt => Thread.schedule.timerInterrupt(),
 
-        else => std.debug.panic("todo: handle {} (stval: {x})", .{cause, csr.read(.stval)})
+        else => std.debug.panicExtra(csr.read(.sepc), "todo: handle {} (stval: {x})", .{cause, csr.read(.stval)})
     }
 }
 

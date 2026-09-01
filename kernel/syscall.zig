@@ -40,7 +40,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
 }
 
 fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("map(addr: {x} len: {} flags: {})", .{addr, len, flags});
+    std.log.debug("map(addr: {x} len: 0x{x} flags: {})", .{addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);

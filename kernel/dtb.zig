@@ -230,11 +230,7 @@ fn parseReservedMemory(p: *Parser, out: *std.ArrayList(MemRegion)) !void {
 }
 
 fn parseChosen(p: *Parser) !void {
-    while (try p.nextProperty()) |name| {
-        if (std.mem.eql(u8, name, "linux,initrd-start")) {
-            const ptr = p.propertyPtr(*[8]u8);
-            mem.init_paddr = std.mem.readInt(usize, ptr, .big);
-        }
+    while (try p.nextProperty()) |_| {
     }
 
     try p.assertNoChildren();

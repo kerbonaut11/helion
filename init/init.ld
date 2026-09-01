@@ -14,7 +14,7 @@ SECTIONS
   PROVIDE(text_start = .);
   .text ALIGN(0x1000):
   {
-      *(.header)
+      *(.text.start)
       *(.text .text.*)
   }: text
   PROVIDE(text_size = . - text_start);
@@ -33,12 +33,13 @@ SECTIONS
   }: data
   PROVIDE(data_size = . - data_start);
 
-  PROVIDE(bss_start = .);
   .bss ALIGN(0x1000) (NOLOAD):
   {
+      PROVIDE(bss_start = .);
       *(.bss .bss.*)
       *(COMMON)
   }: data
+  . = ALIGN(0x1000);
   PROVIDE(bss_size = . - bss_start);
 
    

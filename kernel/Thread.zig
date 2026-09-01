@@ -122,35 +122,21 @@ pub fn runInitThread() !noreturn {
 
 /// Map init executable to memory
 fn mapInit(thread: *Thread) !void {
-    const InitHeader = usrlib.InitHeader;
+    const Header = usrlib.initrd.Header;
 
-    var paddr = mem.init_paddr orelse return error.InitNotFound;
+    //const paddr = mem.kernel_paddr + mem.alignUp(mem.symbolAddr("bss_start") - mem.symbolAddr("kernel_start"), mem.page_size);
+    const header_paddr = mem.kernel_paddr + 0x402000;
+    const header = mem.physToPtr(*const Header, header_paddr);
+    const vaddr = 0x10000;
 
-    const header = mem.physToPtr(*const InitHeader, paddr);
-    if (header.magic != InitHeader.magic_val) return error.BadInitExecutable;
+    try thread.addr_space.mapTo(
+        vaddr,
+        mem.kernel_paddr + header.init_offset,
+        header.init_size,
+        .{.read = true, .write = true, .execute = true, .user = true}
+    );
 
-    var vaddr = InitHeader.base_addr;
-
-    const load_segements = [_]struct{usize, paging.Flags} {
-        .{@intFromPtr(header.text_size),    .{.user = true, .execute = true, .write = false}},
-        .{@intFromPtr(header.ro_data_size), .{.user = true, .write = false}},
-        .{@intFromPtr(header.data_size),    .{.user = true}},
-    };
-
-    for (load_segements) |seg| {
-        const unaligned_size, const flags = seg;
-        const size = mem.alignUp(unaligned_size, mem.page_size);
-        try thread.addr_space.mapTo(vaddr, paddr, size, flags);
-        paddr += size;
-        vaddr += size;
-    }
-
-    const bss_size = mem.alignUp(@intFromPtr(header.bss_size), mem.page_size);
-    try thread.addr_space.map(vaddr, bss_size, .{.user = true, .write = true});
-
-    @memset(@as([*]u8, @ptrFromInt(vaddr))[0..bss_size], 0);
-
-    thread.regs.pc = @intFromPtr(header.entry);
+    thread.regs.pc = vaddr;
 }
 
 /// Atomic cas on state
