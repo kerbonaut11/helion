@@ -31,25 +31,15 @@ SECTIONS
   {
       PROVIDE(data_start = .);
       *(.data .data.*)
-  }: data
-  PROVIDE(data_end = .);
-
-  .init_stack ALIGN(0x200000) (NOLOAD):
-  {
+      PROVIDE(data_end = .);
       *(.init_stack)
-  }: data
-  PROVIDE(init_stack_end = .);
-
-  .bss ALIGN(0x200000) (NOLOAD):
-  {
+      PROVIDE(init_stack_end = .);
       PROVIDE(bss_start = .);
       *(.bss .bss.*)
-      *(COMMON)
+      PROVIDE(bss_end = .);
   }: data
-  PROVIDE(bss_end = .);
   PROVIDE(kernel_end = .);
 
-   
   /DISCARD/ : {
       *(.eh_frame*)
       *(.note .note.*)

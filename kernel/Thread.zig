@@ -124,14 +124,13 @@ pub fn runInitThread() !noreturn {
 fn mapInit(thread: *Thread) !void {
     const Header = usrlib.initrd.Header;
 
-    //const paddr = mem.kernel_paddr + mem.alignUp(mem.symbolAddr("bss_start") - mem.symbolAddr("kernel_start"), mem.page_size);
-    const header_paddr = mem.kernel_paddr + 0x402000;
-    const header = mem.physToPtr(*const Header, header_paddr);
+    const paddr = mem.initrdPhysAddr();
+    const header = mem.physToPtr(*const Header, paddr);
     const vaddr = 0x10000;
 
     try thread.addr_space.mapTo(
         vaddr,
-        mem.kernel_paddr + header.init_offset,
+        paddr + header.init_offset,
         header.init_size,
         .{.read = true, .write = true, .execute = true, .user = true}
     );

@@ -3,6 +3,7 @@ pub const Header = extern struct {
     num_files: u32,
     init_offset: usize,
     init_size: usize,
+    image_size: usize,
 };
 
 pub const FileInfo = extern struct {

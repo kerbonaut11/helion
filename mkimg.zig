@@ -30,7 +30,8 @@ pub fn main(init: std.process.Init) !void {
     var init_size: ?u64 = null;
 
     for (args.files.items, 0..) |file, i| {
-        const offset, const size = try writeFile(io, &out, file.path);
+        var offset, const size = try writeFile(io, &out, file.path);
+        offset -= header_pos;
 
         try writeFileInfo(&out, files_pos + i*@sizeOf(FileInfo), file.name, offset, size);
 
@@ -44,6 +45,7 @@ pub fn main(init: std.process.Init) !void {
         .num_files = @intCast(args.files.items.len),
         .init_size = std.mem.alignForward(usize, init_size.?, page_size),
         .init_offset = init_offset.?,
+        .image_size = try out_file.length(io),
     };
     try out.seekTo(header_pos);
     try out.interface.writeStruct(header, .little);

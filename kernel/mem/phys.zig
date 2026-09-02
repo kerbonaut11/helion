@@ -100,7 +100,7 @@ pub fn freePage(addr: PhysAddr) void {
 pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regions: *std.ArrayList(dtb.MemRegion)) !void {
     try reserved_regions.append(.failing, .{
         .start = mem.kernel_paddr,
-        .end = mem.kernel_paddr + (mem.symbolAddr("kernel_end") - mem.symbolAddr("kernel_start")),
+        .end = mem.kernel_paddr + mem.imageSize(),
     });
 
     var i: usize = 0;

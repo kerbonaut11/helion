@@ -1,4 +1,5 @@
 const std = @import("std");
+const usrlib = @import("usrlib");
 
 pub const paging = @import("mem/paging.zig");
 pub const PageFlags = paging.Flags;
@@ -43,6 +44,14 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
         .visibility = .protected,
     });
     return @intFromPtr(ptr);
+}
+
+pub fn imageSize() usize {
+    return physToPtr(*usrlib.initrd.Header, initrdPhysAddr()).image_size;
+}
+
+pub fn initrdPhysAddr() usize {
+    return kernel_paddr + alignUp(symbolAddr("kernel_end") - symbolAddr("kernel_start"), page_size);
 }
 
 pub fn isKernelAddr(ptr: anytype) bool {
