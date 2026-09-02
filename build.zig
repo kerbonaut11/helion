@@ -4,6 +4,7 @@ const Target = std.Target;
 
 const Config = struct {
     arch: std.Target.Cpu.Arch,
+    optimize: std.builtin.OptimizeMode,
 
     pub fn getTarget(config: *const Config, b: *std.Build) std.Build.ResolvedTarget {
         const feature_sub = switch (config.arch) {
@@ -44,80 +45,102 @@ fn buildTool(b: *Build, name: []const u8, path: []const u8) *Build.Step.Compile 
 
     return exe;
 }
-
 pub fn build(b: *Build) !void {
     const config = Config{
         .arch = .riscv64,
+        .optimize = .Debug,
     };
 
     const usrlib = b.addModule("usrlib", .{
         .root_source_file = b.path("usrlib/root.zig"),
     });
+    _ = usrlib;
 
-    const kernel_module = b.addModule("kernel", .{
+    const kernel = buildKernel(b, config);
+    const init = buildInit(b, config);
+    const image = makeImage(b, kernel, init);
+
+    b.getInstallStep().dependOn(&b.addInstallFile(image, "Image").step);
+
+    runStep(b, config, image);
+}
+
+fn buildKernel(b: *Build, config: Config) Build.LazyPath {
+    const module = b.addModule("kernel", .{
         .root_source_file = b.path("kernel/root.zig"),
         .target = config.getTarget(b),
         .pic = true,
+        .optimize = config.optimize,
     });
-    kernel_module.addImport("kernel", kernel_module);
-    kernel_module.addImport("usrlib", usrlib);
+    module.addImport("kernel", module);
+    module.addImport("usrlib", b.modules.get("usrlib").?);
 
-    const kernel = b.addExecutable(.{
+    const elf = b.addExecutable(.{
         .name = "kernel",
-        .root_module = kernel_module,
+        .root_module = module,
         .use_lld = true,
         .use_llvm = true,
         .linkage = .static,
     });
-    kernel.setLinkerScript(b.path("kernel.ld"));
-    b.installArtifact(kernel);
+    elf.setLinkerScript(b.path("kernel/linker.ld"));
+    b.installArtifact(elf);
 
     b.installDirectory(.{
-        .source_dir = kernel.getEmittedDocs(),
+        .source_dir = elf.getEmittedDocs(),
         .install_dir = .prefix,
         .install_subdir = "docs",
     });
 
-    const kernel_bin = b.addObjCopy(kernel.getEmittedBin(), .{.format = .bin});
+    const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .bin});
 
-    const init_elf = b.addExecutable(.{
+    return bin.getOutput();
+}
+
+fn buildInit(b: *Build, config: Config) Build.LazyPath {
+    const elf = b.addExecutable(.{
         .name = "init.elf",
         .root_module = b.addModule("init", .{
             .target = config.getTarget(b),
+            .optimize = config.optimize,
             .root_source_file = b.path("init/main.zig"),
         })
     });
-    init_elf.setLinkerScript(b.path("init/init.ld"));
-    init_elf.root_module.addImport("kernel", kernel_module);
-    init_elf.root_module.addImport("usrlib", usrlib);
-    b.installArtifact(init_elf);
 
-    const init_bin = b.addObjCopy(init_elf.getEmittedBin(), .{.format = .bin});
+    elf.setLinkerScript(b.path("init/linker.ld"));
+    elf.root_module.addImport("usrlib", b.modules.get("usrlib").?);
+    b.installArtifact(elf);
 
-    const mkimg = buildTool(b, "mkimg", "mkimg.zig");
-    const mkimg_cmd = b.addRunArtifact(mkimg);
-    mkimg_cmd.addArg("-k");
-    mkimg_cmd.addFileArg(kernel_bin.getOutput());
+    const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .bin});
 
-    mkimg_cmd.addArg("-f");
-    mkimg_cmd.addPrefixedFileArg("init=", init_bin.getOutput());
+    return bin.getOutput();
+}
 
-    mkimg_cmd.addArg("-o");
-    const image = mkimg_cmd.addOutputFileArg("Image");
+pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath) Build.LazyPath {
+    const cmd = b.addRunArtifact(buildTool(b, "mkimg", "mkimg.zig"));
 
-    const install_image = b.addInstallFile(image, "Image");
-    b.getInstallStep().dependOn(&install_image.step);
+    cmd.addArg("-k");
+    cmd.addFileArg(kernel);
 
-    const run = b.addSystemCommand(switch (config.arch) {
+    cmd.addArg("-f");
+    cmd.addPrefixedFileArg("init=", init);
+
+    cmd.addArg("-o");
+    const out = cmd.addOutputFileArg("Image");
+
+    return out;
+}
+
+fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
+    const cmd = b.addSystemCommand(switch (config.arch) {
         .riscv64 => &.{"qemu-system-riscv64", "-M", "virt", "-kernel"},
         else => unreachable,
     });
 
-    run.addFileArg(image);
+    cmd.addFileArg(image);
 
     if (b.option(bool, "debug", "") orelse false) {
-        run.addArgs(&.{"-s", "-S"});
+        cmd.addArgs(&.{"-s", "-S"});
     }
 
-    b.step("run", "run with QEMU").dependOn(&run.step);
+    b.step("run", "run with QEMU").dependOn(&cmd.step);
 }
