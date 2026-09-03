@@ -42,14 +42,17 @@ pub const Regs = struct {
     }
 
     pub fn copyMessage(sender: *Thread, receiver_regs: *Regs) void {
-        // success return code
-        sender.regs.x[a0_idx] = 0;
+        sender.regs.setResult(0);
 
         receiver_regs.x[a0_idx] = @intCast(@intFromEnum(sender.id));
 
         for (a0_idx+1..a0_idx+8) |i| {
             receiver_regs.x[i] = sender.regs.x[i];
         }
+    }
+
+    pub fn setResult(regs: *Regs, val: usize) void {
+        regs.x[a0_idx] = val;
     }
 };
 

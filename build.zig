@@ -51,14 +51,17 @@ pub fn build(b: *Build) !void {
         .optimize = .Debug,
     };
 
-    const usrlib = b.addModule("usrlib", .{
-        .root_source_file = b.path("usrlib/root.zig"),
+    const libhelion = b.addModule("helion", .{
+        .root_source_file = b.path("lib/root.zig"),
     });
-    _ = usrlib;
+    libhelion.addImport("helion", libhelion);
 
     const kernel = buildKernel(b, config);
     const init = buildInit(b, config);
-    const image = makeImage(b, kernel, init);
+    const drivers = .{
+        buildDriver(b, config, "tmpfs", "drivers/fs/tmp/root.zig"),
+    };
+    const image = makeImage(b, kernel, init, &drivers);
 
     b.getInstallStep().dependOn(&b.addInstallFile(image, "Image").step);
 
@@ -73,7 +76,7 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
         .optimize = config.optimize,
     });
     module.addImport("kernel", module);
-    module.addImport("usrlib", b.modules.get("usrlib").?);
+    module.addImport("helion", b.modules.get("helion").?);
 
     const elf = b.addExecutable(.{
         .name = "kernel",
@@ -107,7 +110,7 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
     });
 
     elf.setLinkerScript(b.path("init/linker.ld"));
-    elf.root_module.addImport("usrlib", b.modules.get("usrlib").?);
+    elf.root_module.addImport("helion", b.modules.get("helion").?);
     b.installArtifact(elf);
 
     const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .bin});
@@ -115,7 +118,7 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
     return bin.getOutput();
 }
 
-pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath) Build.LazyPath {
+pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, drivers: []const *Build.Step.Compile) Build.LazyPath {
     const cmd = b.addRunArtifact(buildTool(b, "mkimg", "mkimg.zig"));
 
     cmd.addArg("-k");
@@ -124,10 +127,29 @@ pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath) Build.
     cmd.addArg("-f");
     cmd.addPrefixedFileArg("init=", init);
 
+    for (drivers) |driver| {
+        const prefix = std.fmt.allocPrint(b.allocator, "{s}=", .{driver.name}) catch unreachable;
+        cmd.addArg("-f");
+        cmd.addPrefixedFileArg(prefix, init);
+    }
+
     cmd.addArg("-o");
     const out = cmd.addOutputFileArg("Image");
 
     return out;
+}
+
+fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) *Build.Step.Compile {
+    const exe = b.addExecutable(.{
+        .name = name,
+        .root_module = b.addModule(name, .{
+            .target = config.getTarget(b),
+            .optimize = config.optimize,
+            .root_source_file = b.path(root)
+        })
+    });
+
+    return exe;
 }
 
 fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {

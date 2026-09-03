@@ -13,7 +13,7 @@ const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
 const PhysAddr = kernel.mem.PhysAddr;
 const AddrSpace = @This();
-const usrlib = @import("usrlib");
+const helion = @import("helion");
 
 var by_id_lock = Mutex{};
 var by_id = kernel.HandleList(AddrSpace, Id).empty;
@@ -23,7 +23,7 @@ lock: Mutex = .{},
 id: Id,
 root_table: Table,
 
-pub const Id = usrlib.AddrSpaceId;
+pub const Id = helion.AddrSpaceId;
 
 pub fn byId(id: Id) !*AddrSpace {
     if (id == .self) return Thread.current().addr_space;

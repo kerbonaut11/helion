@@ -9,6 +9,7 @@ const arch = switch (builtin.cpu.arch) {
 };
 
 pub const initrd = @import("initrd.zig");
+pub const debug = @import("debug.zig");
 
 pub const SyscallNumber = enum(usize) {
     print_debug,
@@ -64,11 +65,19 @@ pub const MapFlags = packed struct(usize) {
     write: bool = false,
     exec: bool = false,
 
-    _pad: u61 = 0,
+    fixed_phys: bool = false,
+    _pad: u60 = 0,
 };
 
 pub fn map(addr: *anyopaque, len: usize, flags: MapFlags) isize {
+    // TODO assert !flags.fixed_phys
     return syscall(isize, .map, .{addr, len, flags});
+}
+
+pub fn mapTo(addr: *anyopaque, phys_addr: usize, len: usize, flags: MapFlags) isize {
+    var fixed_flags = flags;
+    fixed_flags.fixed_phys = true;
+    return syscall(isize, .map, .{addr, len, fixed_flags, phys_addr});
 }
 
 pub fn shareMem(dest_addr_space: AddrSpaceId, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) isize {

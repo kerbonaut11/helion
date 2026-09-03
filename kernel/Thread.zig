@@ -1,7 +1,7 @@
 //! Represents a user space thread
 
 const std = @import("std");
-const usrlib = @import("usrlib");
+const helion = @import("helion");
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const AddrSpace = kernel.mem.AddrSpace;
@@ -45,7 +45,7 @@ pub const State = enum(u32) {
 
 pub const Regs = arch.Regs;
 
-pub const Id = usrlib.ThreadId;
+pub const Id = helion.ThreadId;
 
 id: Id,
 
@@ -116,13 +116,14 @@ pub fn runInitThread() !noreturn {
 
     thread.cpu = try Cpu.init();
     thread.state.raw = .runnig;
+    thread.regs.setResult(mem.initrdPhysAddr());
 
     arch.returnFromTrap();
 }
 
 /// Map init executable to memory
 fn mapInit(thread: *Thread) !void {
-    const Header = usrlib.initrd.Header;
+    const Header = helion.initrd.Header;
 
     const paddr = mem.initrdPhysAddr();
     const header = mem.physToPtr(*const Header, paddr);

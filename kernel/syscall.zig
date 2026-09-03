@@ -9,11 +9,11 @@ const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const UserSliceConst = kernel.mem.UserSliceConst;
 const UserSlice = kernel.mem.UserSlice;
-const usrlib = @import("usrlib");
-const MapFlags = usrlib.MapFlags;
-const NewThreadArgs = usrlib.NewThreadArgs;
+const helion = @import("helion");
+const MapFlags = helion.MapFlags;
+const NewThreadArgs = helion.NewThreadArgs;
 
-pub const Number = usrlib.SyscallNumber;
+pub const Number = helion.SyscallNumber;
 
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
@@ -39,7 +39,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
     try debug.log_writer.flush();
 }
 
-fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
+fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
     std.log.debug("map(addr: {x} len: 0x{x} flags: {})", .{addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
@@ -49,7 +49,11 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags) !void {
     if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(addr, len);
 
-    try addr_space.map(addr, len, page_flags);
+    if (flags.fixed_phys) {
+        try addr_space.mapTo(addr, phys_addr, len, page_flags);
+    } else {
+        try addr_space.map(addr, len, page_flags);
+    }
 }
 
 fn shareMem(dest_addr_space_id: AddrSpace.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
@@ -132,7 +136,7 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        args[i] = usrlib.fromWord(field.type, params[i]);
+        args[i] = helion.fromWord(field.type, params[i]);
     }
 
     const res = @call(.auto, f, args) catch |err| {
@@ -140,5 +144,5 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
         return std.math.maxInt(usize);
     };
 
-    return usrlib.toWord(res); 
+    return helion.toWord(res); 
 }

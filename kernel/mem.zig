@@ -1,5 +1,5 @@
 const std = @import("std");
-const usrlib = @import("usrlib");
+const helion = @import("helion");
 
 pub const paging = @import("mem/paging.zig");
 pub const PageFlags = paging.Flags;
@@ -47,7 +47,7 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
 }
 
 pub fn imageSize() usize {
-    return physToPtr(*usrlib.initrd.Header, initrdPhysAddr()).image_size;
+    return physToPtr(*helion.initrd.Header, initrdPhysAddr()).image_size;
 }
 
 pub fn initrdPhysAddr() usize {

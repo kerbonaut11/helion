@@ -1,5 +1,6 @@
 pub const Header = extern struct {
-    magic: [6]u8 = "initrd".*,
+    pub const magic_val = "initrd".*;
+    magic: [6]u8 = magic_val,
     num_files: u32,
     init_offset: usize,
     init_size: usize,

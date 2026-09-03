@@ -1,11 +1,24 @@
 const std = @import("std");
-const usrlib = @import("usrlib");
+const helion = @import("helion");
+const initrd = helion.initrd;
+const debug = helion.debug;
+
+pub const std_options: std.Options = .{
+    .logFn = debug.logFn,
+};
+
+pub const panic = debug.default_panic;
 
 export var stack: [0x20000]u8 align(16) = undefined;
 export var stack2: [0x20000]u8 align(16) = undefined;
 
+export var initrd_paddr: usize linksection(".data") = undefined;
+
 export fn _start() linksection(".text.start") callconv(.naked) noreturn {
     asm volatile (
+        \\ lla t0, initrd_paddr
+        \\ sd a0, 0(t0)
+
         \\ li a0, %[sys_map] 
         \\ lla a1, bss_start 
         \\ lla a2, bss_size 
@@ -21,19 +34,19 @@ export fn _start() linksection(".text.start") callconv(.naked) noreturn {
         \\ lla sp, stack+%[stack_size]
         \\ jal main
         :: [stack_size] "i" (stack.len),
-           [bss_flags] "i" (usrlib.MapFlags{.write = true}),
-           [sys_map] "i" (usrlib.SyscallNumber.map)
+           [bss_flags] "i" (helion.MapFlags{.write = true}),
+           [sys_map] "i" (helion.SyscallNumber.map)
     );
 }
 
 export fn main() noreturn {
-    _ = usrlib.printDebug("Hello, World!\n");
+    std.log.debug("init started {x} \n", .{initrd_paddr});
 
-    var args = usrlib.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
-    _ = usrlib.newThread(&args);
+    var args = helion.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
+    _ = helion.newThread(&args);
 
-    const res =  usrlib.call(usize, args.thread_id, @as(usize, 67));
-    debug("call {}\n", .{res});
+    const res =  helion.call(usize, args.thread_id, @as(usize, 67));
+    std.log.debug("call {}\n", .{res});
 
     while (true) {}
 }
@@ -47,15 +60,9 @@ fn testRecv() callconv(.naked) void {
 }
 
 export fn testRecvInner() noreturn {
-    const receiver, const val = usrlib.receive(usize);
-    debug("received {} from {}\n", .{val, receiver});
-    _ = usrlib.reply(@enumFromInt(0), val+2);
-    debug("replied\n", .{});
-   while (true) {}
-}
-
-fn debug(comptime fmt: []const u8, args: anytype) void {
-    var buf: [1024]u8 = undefined;
-    const msg = std.fmt.bufPrint(&buf, fmt, args) catch return;
-    _ = usrlib.printDebug(msg);
+    const receiver, const val = helion.receive(usize);
+    std.log.debug("received {} from {}\n", .{val, receiver});
+    _ = helion.reply(@enumFromInt(0), val+2);
+    std.log.debug("replied\n", .{});
+    while (true) {}
 }

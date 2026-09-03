@@ -2,8 +2,8 @@ const std = @import("std");
 const Dir = std.Io.Dir;
 const File = std.Io.File;
 
-pub const Header = @import("usrlib/initrd.zig").Header;
-pub const FileInfo = @import("usrlib/initrd.zig").FileInfo;
+pub const Header = @import("lib/initrd.zig").Header;
+pub const FileInfo = @import("lib/initrd.zig").FileInfo;
 
 const page_size = 0x1000;
 
