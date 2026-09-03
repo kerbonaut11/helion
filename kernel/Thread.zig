@@ -45,7 +45,7 @@ pub const State = enum(u32) {
 
 pub const Regs = arch.Regs;
 
-pub const Id = helion.ThreadId;
+pub const Id = helion.Thread.Id;
 
 id: Id,
 

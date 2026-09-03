@@ -1,5 +1,6 @@
 const std = @import("std");
 const helion = @import("root.zig");
+const syscall = helion.syscall;
 
 pub var log_writer: std.Io.Writer = .{
     .vtable = &.{
@@ -9,20 +10,23 @@ pub var log_writer: std.Io.Writer = .{
 };
 var out_buf: [32]u8 = undefined;
 
-pub const logStr = helion.printDebug;
+pub fn print(msg: []const u8) void {
+    _ = syscall.do(isize, .print_debug, .{msg.ptr, msg.len});
+}
+
 
 fn logWriterDrain(w: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
-    logStr(w.buffered());
+    print(w.buffered());
     w.end = 0;
 
     var bytes_written: usize = 0;
     for (data[0..data.len-1]) |str| {
-        logStr(str);
+        print(str);
         bytes_written += str.len;
     }
 
     const splat_str = data[data.len-1];
-    for (0..splat) |_| logStr(splat_str);
+    for (0..splat) |_| print(splat_str);
     bytes_written += splat*splat_str.len;
     
     return bytes_written;

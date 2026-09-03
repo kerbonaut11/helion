@@ -10,10 +10,10 @@ const AddrSpace = kernel.mem.AddrSpace;
 const UserSliceConst = kernel.mem.UserSliceConst;
 const UserSlice = kernel.mem.UserSlice;
 const helion = @import("helion");
-const MapFlags = helion.MapFlags;
-const NewThreadArgs = helion.NewThreadArgs;
+const MapFlags = helion.mem.MapFlags;
+const NewThreadArgs = helion.Thread.NewArgs;
 
-pub const Number = helion.SyscallNumber;
+pub const Number = helion.syscall.Number;
 
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
@@ -136,7 +136,7 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     var args: Args = undefined;
 
     inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        args[i] = helion.fromWord(field.type, params[i]);
+        args[i] = helion.syscall.fromWord(field.type, params[i]);
     }
 
     const res = @call(.auto, f, args) catch |err| {
@@ -144,5 +144,5 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
         return std.math.maxInt(usize);
     };
 
-    return helion.toWord(res); 
+    return helion.syscall.toWord(res); 
 }

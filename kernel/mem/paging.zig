@@ -40,7 +40,7 @@ pub const Flags = packed struct {
     /// Don't flush from TLB after switch root table
     global: bool = false,
 
-    pub fn formMapFlags(flags: helion.MapFlags) Flags {
+    pub fn formMapFlags(flags: helion.mem.MapFlags) Flags {
         return .{
             .read = flags.read,
             .write = flags.write,

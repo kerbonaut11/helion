@@ -23,7 +23,7 @@ lock: Mutex = .{},
 id: Id,
 root_table: Table,
 
-pub const Id = helion.AddrSpaceId;
+pub const Id = helion.mem.AddrSpace.Id;
 
 pub fn byId(id: Id) !*AddrSpace {
     if (id == .self) return Thread.current().addr_space;

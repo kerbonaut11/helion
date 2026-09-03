@@ -2,6 +2,10 @@ const std = @import("std");
 const helion = @import("helion");
 const initrd = helion.initrd;
 const debug = helion.debug;
+const mem = helion.mem;
+const syscall = helion.syscall;
+const Thread = helion.Thread;
+const ipc = helion.ipc;
 
 pub const std_options: std.Options = .{
     .logFn = debug.logFn,
@@ -34,18 +38,18 @@ export fn _start() linksection(".text.start") callconv(.naked) noreturn {
         \\ lla sp, stack+%[stack_size]
         \\ jal main
         :: [stack_size] "i" (stack.len),
-           [bss_flags] "i" (helion.MapFlags{.write = true}),
-           [sys_map] "i" (helion.SyscallNumber.map)
+           [bss_flags] "i" (mem.MapFlags{.write = true}),
+           [sys_map] "i" (syscall.Number.map)
     );
 }
 
 export fn main() noreturn {
     std.log.debug("init started {x} \n", .{initrd_paddr});
 
-    var args = helion.NewThreadArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
-    _ = helion.newThread(&args);
+    var args = Thread.NewArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
+    const thread = Thread.initRaw(&args);
 
-    const res =  helion.call(usize, args.thread_id, @as(usize, 67));
+    const res = ipc.call(usize, thread, @as(usize, 67));
     std.log.debug("call {}\n", .{res});
 
     while (true) {}
@@ -60,9 +64,9 @@ fn testRecv() callconv(.naked) void {
 }
 
 export fn testRecvInner() noreturn {
-    const receiver, const val = helion.receive(usize);
+    const receiver, const val = ipc.receive(usize);
     std.log.debug("received {} from {}\n", .{val, receiver});
-    _ = helion.reply(@enumFromInt(0), val+2);
+    _ = ipc.reply(receiver, val+2);
     std.log.debug("replied\n", .{});
     while (true) {}
 }

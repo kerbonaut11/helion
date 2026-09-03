@@ -1,5 +1,6 @@
 const std = @import("std");
 const helion = @import("root.zig");
+const syscall = helion.syscall;
 
 pub fn syscall0(num: usize) usize {
     return asm volatile (
@@ -85,7 +86,7 @@ pub fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usiz
     );
 }
 
-pub fn ipc(op: helion.SyscallNumber, thread: helion.ThreadId, comptime num_word_in: usize, in: [*]const usize, comptime num_word_out: usize, out: [*]usize) isize {
+pub fn ipc(op: syscall.Number, thread: helion.Thread, comptime num_word_in: usize, in: [*]const usize, comptime num_word_out: usize, out: [*]usize) isize {
     comptime var clobber = std.builtin.assembly.Clobbers{.memory = true};
     comptime var code: []const u8 = "";
     const regs = .{"a2"};
