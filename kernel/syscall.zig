@@ -139,9 +139,10 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
         args[i] = helion.syscall.fromWord(field.type, params[i]);
     }
 
-    const res = @call(.auto, f, args) catch |err| {
+    const res = @call(.auto, f, args);
+
+    res catch |err| {
         std.log.debug("syscall error: {s}", .{@errorName(err)});
-        return std.math.maxInt(usize);
     };
 
     return helion.syscall.toWord(res); 

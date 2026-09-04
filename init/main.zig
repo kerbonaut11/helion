@@ -1,6 +1,5 @@
 const std = @import("std");
 const helion = @import("helion");
-const initrd = helion.initrd;
 const debug = helion.debug;
 const mem = helion.mem;
 const syscall = helion.syscall;
@@ -13,10 +12,10 @@ pub const std_options: std.Options = .{
 
 pub const panic = debug.default_panic;
 
+pub const initrd = @import("initrd.zig");
+
 export var stack: [0x20000]u8 align(16) = undefined;
 export var stack2: [0x20000]u8 align(16) = undefined;
-
-export var initrd_paddr: usize linksection(".data") = undefined;
 
 export fn _start() linksection(".text.start") callconv(.naked) noreturn {
     asm volatile (
@@ -44,13 +43,17 @@ export fn _start() linksection(".text.start") callconv(.naked) noreturn {
 }
 
 export fn main() noreturn {
-    std.log.debug("init started {x} \n", .{initrd_paddr});
+    std.log.debug("init started\n", .{});
+
+    initrd.init();
 
     var args = Thread.NewArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
     const thread = Thread.initRaw(&args);
 
-    const res = ipc.call(usize, thread, @as(usize, 67));
+    const res = ipc.call(usize, thread, @as(usize, 67)) catch unreachable;
     std.log.debug("call {}\n", .{res});
+
+    std.log.debug("call err {!}\n", .{ipc.call(ipc.NullMsg, Thread{.id = .nil}, ipc.NullMsg{})});
 
     while (true) {}
 }
@@ -64,9 +67,9 @@ fn testRecv() callconv(.naked) void {
 }
 
 export fn testRecvInner() noreturn {
-    const receiver, const val = ipc.receive(usize);
+    const receiver, const val = ipc.receive(usize) catch unreachable;
     std.log.debug("received {} from {}\n", .{val, receiver});
-    _ = ipc.reply(receiver, val+2);
+    _ = ipc.reply(receiver, val+2) catch unreachable;
     std.log.debug("replied\n", .{});
     while (true) {}
 }

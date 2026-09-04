@@ -101,7 +101,7 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
 
 fn buildInit(b: *Build, config: Config) Build.LazyPath {
     const elf = b.addExecutable(.{
-        .name = "init.elf",
+        .name = "init",
         .root_module = b.addModule("init", .{
             .target = config.getTarget(b),
             .optimize = config.optimize,

@@ -86,7 +86,7 @@ pub fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usiz
     );
 }
 
-pub fn ipc(op: syscall.Number, thread: helion.Thread, comptime num_word_in: usize, in: [*]const usize, comptime num_word_out: usize, out: [*]usize) isize {
+pub fn ipc(op: syscall.Number, thread: helion.Thread, comptime num_word_in: usize, in: [*]const usize, comptime num_word_out: usize, out: [*]usize) usize {
     comptime var clobber = std.builtin.assembly.Clobbers{.memory = true};
     comptime var code: []const u8 = "";
     const regs = .{"a2"};
@@ -106,7 +106,7 @@ pub fn ipc(op: syscall.Number, thread: helion.Thread, comptime num_word_in: usiz
 
     return asm volatile (
         code
-        : [ret] "={a0}" (->isize)
+        : [ret] "={a0}" (->usize)
         : [num] "{a0}" (op),
           [thread] "{a1}" (thread),
           [in] "{s0}" (in),

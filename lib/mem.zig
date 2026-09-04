@@ -23,17 +23,17 @@ pub const MapFlags = packed struct(usize) {
     _pad: u60 = 0,
 };
 
-pub fn map(addr: *anyopaque, len: usize, flags: MapFlags) isize {
+pub fn map(addr: *anyopaque, len: usize, flags: MapFlags) !void {
     // TODO assert !flags.fixed_phys
-    return syscall.do(isize, .map, .{addr, len, flags});
+    return syscall.toWord(syscall.Error!void, syscall.do(isize, .map, .{addr, len, flags}));
 }
 
-pub fn mapTo(addr: *anyopaque, phys_addr: usize, len: usize, flags: MapFlags) isize {
+pub fn mapTo(addr: *anyopaque, phys_addr: usize, len: usize, flags: MapFlags) !void {
     var fixed_flags = flags;
     fixed_flags.fixed_phys = true;
-    return syscall.do(isize, .map, .{addr, len, fixed_flags, phys_addr});
+    return syscall.toWord(syscall.Error!void, syscall.do(isize, .map, .{addr, len, fixed_flags, phys_addr}));
 }
 
-pub fn shareMem(dest_addr_space: AddrSpace, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) isize {
-    return syscall.do(isize, .share_mem, .{dest_addr_space, dest_addr, src_addr, len, flags});
+pub fn shareMem(dest_addr_space: AddrSpace, dest_addr: *anyopaque, src_addr: *anyopaque, len: usize, flags: MapFlags) !void {
+    return syscall.toWord(syscall.Error!void, syscall.do(isize, .share_mem, .{dest_addr_space, dest_addr, src_addr, len, flags}));
 }

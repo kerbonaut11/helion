@@ -93,6 +93,7 @@ pub fn reply(caller: *Thread) !void {
     }
 
     Thread.Regs.copyMessage(callee, &caller.regs);
+    caller.regs.setResult(0);
 
     debug.assert(caller.changeState(.receiving, .ready));
 }
