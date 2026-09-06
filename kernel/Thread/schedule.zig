@@ -70,7 +70,7 @@ pub fn timerInterrupt() noreturn {
     if (next == current) {
         Thread.arch.returnFromTrap();
     } else {
-        std.log.debug("switching to {}", .{next.id});
+        std.log.debug("switching to {f}", .{next.id});
         next.switchTo(.ready);
     }
 }

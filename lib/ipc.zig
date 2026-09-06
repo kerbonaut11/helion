@@ -32,7 +32,7 @@ pub fn reply(receiver: Thread, message: anytype) !void {
     ));
 }
 
-pub fn receive(comptime T: type) !struct{Thread, T} {
+pub fn receive(comptime T: type) struct{Thread, T} {
     var out: T = undefined;
     const res = try syscall.fromWord(syscall.Error!i32, arch.ipc(
         .receive,

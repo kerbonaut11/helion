@@ -1,5 +1,3 @@
-//! Low level syscall API
-
 const builtin = @import("builtin");
 const std = @import("std");
 

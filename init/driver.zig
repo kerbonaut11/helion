@@ -12,20 +12,18 @@ pub fn spawn(file: FileInfo) !void {
     const header: *const Header = initrd.getFPtr(Header, file, 0);
     if (!std.mem.eql(u8, header.e_ident[0..4], std.elf.MAGIC)) return error.BadDriver;
 
-    const thread, const addr_space = try spawnThread(header.e_entry);
-
-    _ = thread;
+    const thread = try spawnThread(header.e_entry);
 
     const segments = getSlice(Segment, file, header.e_phoff, header.e_phnum);
 
     for (segments) |seg| {
-        if (seg.p_type == std.elf.PT_LOAD) try loadSegment(addr_space, file, seg);
+        if (seg.p_type == std.elf.PT_LOAD) try loadSegment(thread, file, seg);
     }
 
 
 }
 
-fn spawnThread(entry: usize) !struct{Thread, mem.AddrSpace} {
+fn spawnThread(entry: usize) !Thread {
     var args = Thread.NewArgs {
         .entry = entry,
         .new_address_space = true,
@@ -33,11 +31,11 @@ fn spawnThread(entry: usize) !struct{Thread, mem.AddrSpace} {
     return Thread.initRaw(&args);
 }
 
-fn loadSegment(addr_space: mem.AddrSpace, file: FileInfo, segment: Segment) !void {
+fn loadSegment(driver: Thread, file: FileInfo, segment: Segment) !void {
     const flags: std.elf.PF = @bitCast(segment.p_flags);
 
     try mem.shareMem(
-        addr_space,
+        driver,
         segment.p_vaddr, 
         initrd.getFPtr(anyopaque, file, segment.p_offset),
         std.mem.alignForward(usize, segment.p_filesz, mem.page_size),
