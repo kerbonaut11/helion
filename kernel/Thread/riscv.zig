@@ -114,7 +114,7 @@ export fn trapHandlerInner() noreturn {
 
     if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
         if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
-            @panic("todo: user memory fault");
+            std.debug.panic("todo: user memory fault at {x}", .{thread.regs.pc});
         }
 
         // Breakpoint trap used to save registers 

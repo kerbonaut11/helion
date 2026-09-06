@@ -59,7 +59,7 @@ pub fn build(b: *Build) !void {
     const kernel = buildKernel(b, config);
     const init = buildInit(b, config);
     const drivers = .{
-        buildDriver(b, config, "tmpfs", "drivers/fs/tmp/root.zig"),
+        buildDriver(b, config, "tmpfs", "drivers/fs/tmp/main.zig"),
     };
     const image = makeImage(b, kernel, init, &drivers);
 
@@ -130,7 +130,7 @@ pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, driver
     for (drivers) |driver| {
         const prefix = std.fmt.allocPrint(b.allocator, "{s}=", .{driver.name}) catch unreachable;
         cmd.addArg("-f");
-        cmd.addPrefixedFileArg(prefix, init);
+        cmd.addPrefixedFileArg(prefix, driver.getEmittedBin());
     }
 
     cmd.addArg("-o");
@@ -148,6 +148,9 @@ fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) *B
             .root_source_file = b.path(root)
         })
     });
+    
+    exe.root_module.addImport("helion", b.modules.get("helion").?);
+    exe.setLinkerScript(b.path("init/linker.ld"));
 
     return exe;
 }

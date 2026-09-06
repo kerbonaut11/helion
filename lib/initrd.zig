@@ -13,5 +13,9 @@ pub const FileInfo = extern struct {
 
     data_size: usize,
     data_offset: usize,
+
+    pub fn name(file: *const FileInfo) []const u8 {
+        return file.name_buf[0..file.name_len];
+    }
 };
 

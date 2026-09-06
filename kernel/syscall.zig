@@ -57,7 +57,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
 }
 
 fn shareMem(dest_addr_space_id: AddrSpace.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("mem_share(dest_addr: {x} src_addr: {x} len: {} flags: {})", .{dest_addr, src_addr, len, flags});
+    std.log.debug("mem_share(dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{dest_addr, src_addr, len, flags});
 
     const src_addr_space = Thread.current().addr_space;
     const dest_addr_space = try AddrSpace.byId(dest_addr_space_id);

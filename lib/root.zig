@@ -14,3 +14,4 @@ pub const syscall = @import("syscall.zig");
 pub const Thread = @import("Thread.zig");
 pub const mem = @import("mem.zig");
 pub const ipc = @import("ipc.zig");
+pub const driver = @import("driver.zig");

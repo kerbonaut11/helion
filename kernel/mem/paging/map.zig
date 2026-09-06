@@ -85,7 +85,7 @@ pub fn rawMirror(dest_table: Table, src_table: Table, dest: VirtAddr, src: VirtA
     const paddr, _ = paging.virtToPhys(src_table, src) orelse @panic("handle error");
     try mapPage(dest_table, dest, paddr, flags, false);
 
-    return rawMirror(dest_table, src_table, src+mem.page_size, dest+mem.page_size, len-mem.page_size, flags);
+    return rawMirror(dest_table, src_table, dest+mem.page_size, src+mem.page_size, len-mem.page_size, flags);
 }
 
 

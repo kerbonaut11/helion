@@ -13,9 +13,9 @@ pub const std_options: std.Options = .{
 pub const panic = debug.default_panic;
 
 pub const initrd = @import("initrd.zig");
+pub const driver = @import("driver.zig");
 
 export var stack: [0x20000]u8 align(16) = undefined;
-export var stack2: [0x20000]u8 align(16) = undefined;
 
 export fn _start() linksection(".text.start") callconv(.naked) noreturn {
     asm volatile (
@@ -43,33 +43,13 @@ export fn _start() linksection(".text.start") callconv(.naked) noreturn {
 }
 
 export fn main() noreturn {
+    startup() catch unreachable;
+    while (true) {}
+}
+
+fn startup() !void {
     std.log.debug("init started\n", .{});
 
-    initrd.init();
-
-    var args = Thread.NewArgs{.new_address_space = false, .entry = @intFromPtr(&testRecv)};
-    const thread = Thread.initRaw(&args);
-
-    const res = ipc.call(usize, thread, @as(usize, 67)) catch unreachable;
-    std.log.debug("call {}\n", .{res});
-
-    std.log.debug("call err {!}\n", .{ipc.call(ipc.NullMsg, Thread{.id = .nil}, ipc.NullMsg{})});
-
-    while (true) {}
-}
-
-fn testRecv() callconv(.naked) void {
-    asm volatile (
-        \\ lla sp, stack2+%[stack_size]
-        \\ jal testRecvInner
-        :: [stack_size] "i" (stack2.len)
-    );
-}
-
-export fn testRecvInner() noreturn {
-    const receiver, const val = ipc.receive(usize) catch unreachable;
-    std.log.debug("received {} from {}\n", .{val, receiver});
-    _ = ipc.reply(receiver, val+2) catch unreachable;
-    std.log.debug("replied\n", .{});
-    while (true) {}
+    try initrd.init();
+    try driver.spawn(initrd.findFile("tmpfs").?);
 }

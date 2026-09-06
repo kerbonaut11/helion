@@ -26,10 +26,9 @@ pub const NewArgs = extern struct {
     new_address_space_id: AddrSpace.Id = undefined,
 };
 
-pub fn initRaw(args: *NewArgs) Thread {
-    const res = syscall.do(isize, .new_thread, .{args});
-    _ = res;
-    return .{.id = args.thread_id};
+pub fn initRaw(args: *NewArgs) !struct{Thread, AddrSpace} {
+    try syscall.do(syscall.Error!void, .new_thread, .{args});
+    return .{.{.id = args.thread_id}, .{.id = args.new_address_space_id}};
 }
 
 
