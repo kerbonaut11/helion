@@ -56,11 +56,11 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
     }
 }
 
-fn shareMem(dest_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("mem_share(dest_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{dest_thread, dest_addr, src_addr, len, flags});
+fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
+    std.log.debug("mem_share(other_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{other_thread, dest_addr, src_addr, len, flags});
 
-    const src_addr_space = Thread.current().addr_space;
-    const dest_addr_space = (Thread.byId(dest_thread) orelse return error.ThreadNotFound).addr_space;
+    const addr_space = Thread.current().addr_space;
+    const other_addr_space = (Thread.byId(other_thread) orelse return error.ThreadNotFound).addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
     if (!mem.isAligned(dest_addr, mem.page_size)) return error.InvalidParam;
@@ -68,6 +68,11 @@ fn shareMem(dest_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len
     if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(dest_addr, len);
     try mem.user.verifyInUserMemory(src_addr, len);
+
+    const dest_addr_space, const src_addr_space = switch (flags.mem_share_dir) {
+        .send => .{other_addr_space, addr_space},
+        .take => .{addr_space, other_addr_space},
+    };
 
     try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
 }

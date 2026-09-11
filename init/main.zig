@@ -51,5 +51,16 @@ fn startup() !void {
     std.log.debug("init started\n", .{});
 
     try initrd.init();
-    try driver.spawn(initrd.findFile("tmpfs").?);
+    const drv = try driver.spawn(initrd.findFile("tmpfs").?);
+
+    const res = try ipc.call(syscall.Error!usize, drv, helion.fs.Message{
+        .opcode = .write,
+        .data = .{.write = .{
+            .file = @enumFromInt(0),
+            .buf_ptr = "Hello, World!".ptr,
+            .buf_len = "Hello, World!".len,
+        }}
+    });
+
+    std.log.debug("{!}", .{res});
 }

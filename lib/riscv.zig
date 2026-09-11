@@ -89,7 +89,7 @@ pub fn syscall6(num: usize, a0: usize, a1: usize, a2: usize, a3: usize, a4: usiz
 pub fn ipc(op: syscall.Number, thread: helion.Thread, comptime num_word_in: usize, in: [*]const usize, comptime num_word_out: usize, out: [*]usize) usize {
     comptime var clobber = std.builtin.assembly.Clobbers{.memory = true};
     comptime var code: []const u8 = "";
-    const regs = .{"a2"};
+    const regs = .{"a2", "a3", "a4", "a5"};
 
     inline for (0..num_word_in) |i| {
         code = code ++ std.fmt.comptimePrint("ld {s}, {}(s0)\n", .{regs[i], i*@sizeOf(usize)});

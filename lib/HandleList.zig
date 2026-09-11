@@ -1,8 +1,6 @@
 //! List of pointers indexed by user space handles
 
 const std = @import("std");
-const kernel = @import("kernel");
-const gpa = kernel.gpa;
 
 pub fn HandleList(comptime T: type, comptime Handle: type) type { return struct {
     pub const empty = @This(){.inner = .empty};
@@ -10,8 +8,8 @@ pub fn HandleList(comptime T: type, comptime Handle: type) type { return struct 
     inner: std.ArrayList(?*T),
 
     pub fn getPtr(list: @This(), handle: Handle) ?*?*T {
-        const raw_handle: i32 = @intFromEnum(handle);
-        if (raw_handle < 0 or raw_handle > list.inner.items.len) return null;
+        const raw_handle: u32 = @intFromEnum(handle);
+        if (raw_handle >= list.inner.items.len) return null;
         return &list.inner.items[@intCast(raw_handle)];
     }
 
@@ -28,7 +26,7 @@ pub fn HandleList(comptime T: type, comptime Handle: type) type { return struct 
         return prev;
     }
 
-    pub fn alloc(list: *@This(), val: *T) !Handle {
+    pub fn alloc(list: *@This(), val: *T, gpa: std.mem.Allocator) !Handle {
         for (list.inner.items, 0..) |*item, i| {
             if (item.* == null) {
                 item.* = val;

@@ -4,8 +4,8 @@ const syscall = helion.syscall;
 const AddrSpace = helion.mem.AddrSpace;
 const Thread = @This();
 
-pub const Id = enum(i32) {
-    nil = -1,
+pub const Id = enum(u32) {
+    nil = std.math.maxInt(u32),
     _,
 
     pub fn format(self: Id, writer: *std.Io.Writer) std.Io.Writer.Error!void {

@@ -20,7 +20,6 @@ pub const RefCount = @import("RefCount.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
 pub const AVLTree = @import("AVLTree.zig").AVLTree;
-pub const HandleList = @import("HandleList.zig").HandleList;
 pub fn Queue(comptime T: type) type {
     return std.PriorityQueue(T, void, struct{
         fn f(_: void, _: T, _: T) std.math.Order {return std.math.Order.eq;}

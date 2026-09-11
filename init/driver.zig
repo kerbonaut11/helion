@@ -8,7 +8,7 @@ const mem = helion.mem;
 const Thread = helion.Thread;
 const FileInfo = helion.initrd.FileInfo;
 
-pub fn spawn(file: FileInfo) !void {
+pub fn spawn(file: FileInfo) !Thread {
     const header: *const Header = initrd.getFPtr(Header, file, 0);
     if (!std.mem.eql(u8, header.e_ident[0..4], std.elf.MAGIC)) return error.BadDriver;
 
@@ -20,7 +20,7 @@ pub fn spawn(file: FileInfo) !void {
         if (seg.p_type == std.elf.PT_LOAD) try loadSegment(thread, file, seg);
     }
 
-
+    return thread;
 }
 
 fn spawnThread(entry: usize) !Thread {
@@ -34,7 +34,7 @@ fn spawnThread(entry: usize) !Thread {
 fn loadSegment(driver: Thread, file: FileInfo, segment: Segment) !void {
     const flags: std.elf.PF = @bitCast(segment.p_flags);
 
-    try mem.shareMem(
+    try mem.sendMem(
         driver,
         segment.p_vaddr, 
         initrd.getFPtr(anyopaque, file, segment.p_offset),

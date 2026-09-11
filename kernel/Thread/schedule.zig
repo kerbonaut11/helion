@@ -9,7 +9,7 @@ const Thread = kernel.Thread;
 var lock: Mutex = .{};
 
 var next_idx: usize = 0;
-var thread_list: kernel.HandleList(Thread, Thread.Id)  = .empty;
+var thread_list: @import("helion").HandleList(Thread, Thread.Id)  = .empty;
 
 /// Returns next thread the scheduler wants to run
 /// Consider current if not null
@@ -47,7 +47,7 @@ pub fn addThread(thread: *Thread) !Thread.Id {
     lock.aquire();
     defer lock.release();
 
-    return try thread_list.alloc(thread);
+    return try thread_list.alloc(thread, gpa);
 }
 
 pub fn threadById(id: Thread.Id) ?*Thread {

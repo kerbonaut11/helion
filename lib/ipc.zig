@@ -34,13 +34,13 @@ pub fn reply(receiver: Thread, message: anytype) !void {
 
 pub fn receive(comptime T: type) struct{Thread, T} {
     var out: T = undefined;
-    const res = try syscall.fromWord(syscall.Error!i32, arch.ipc(
+    const res = syscall.fromWord(Thread, arch.ipc(
         .receive,
         undefined,
         0, undefined,
         @divExact(@sizeOf(T), @sizeOf(usize)), @ptrCast(&out),
     ));
-    return .{Thread{.id = @enumFromInt(res)}, out};
+    return .{res, out};
 }
 
 pub const NullMsg = extern struct {_: void align(8) = {}};

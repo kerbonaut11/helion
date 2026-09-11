@@ -13,3 +13,5 @@ pub const Thread = @import("Thread.zig");
 pub const mem = @import("mem.zig");
 pub const ipc = @import("ipc.zig");
 pub const driver = @import("driver.zig");
+pub const fs = @import("fs.zig");
+pub const HandleList = @import("HandleList.zig").HandleList;
