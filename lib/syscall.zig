@@ -42,7 +42,7 @@ pub fn toWord(val: anytype) usize {
         if (val) |ok| {
             return toWord(ok);
         } else |err| {
-            return ~@as(usize, err_to_code[@intFromError(@as(Error, err))]);
+            return ~errToCode(err);
         }
     }
 
@@ -53,14 +53,44 @@ pub fn toWord(val: anytype) usize {
 
 /// Convert syscall arg / message word to val
 pub inline fn fromWord(comptime T: type, word: usize) T {
-    if (@typeInfo(T) == .error_union and word & (1 << 63) != 0) {
-        return code_to_err[~word];
+    if (@typeInfo(T) == .error_union) {
+        if (word & (1 << 63) != 0) {
+            return @errorCast(code_to_err_lut[~word]);
+        } else {
+            return fromWord(@typeInfo(T).error_union.payload, word);
+        }
     }
 
     var val: T = undefined;
     @memcpy(std.mem.asBytes(&val), std.mem.asBytes(&word)[0..@sizeOf(T)]);
     return val;
 }
+
+fn errToCode(err: Error) usize {
+    return switch (err) {
+        error.WriteFailed => 0,
+        error.InvalidUserPtr => 1,
+        error.ThreadNotFound => 2,
+        error.OutOfMemory => 3,
+        error.InvalidParam => 4,
+        error.UnwantedReply => 5,
+        error.BadAddrspaceId => 6,
+        error.NotReady => 7,
+        error.BadFile => 8,
+    };
+}
+
+const code_to_err_lut = blk: {
+    const errors = std.meta.fieldNames(Error);
+    var lut: [errors.len]Error = undefined;
+
+    for (errors) |name| {
+        const val = @field(Error, name);
+        lut[errToCode(val)] = val;
+    }
+
+    break :blk lut;
+};
 
 pub const Error = error {
     WriteFailed,
@@ -71,30 +101,5 @@ pub const Error = error {
     UnwantedReply,
     BadAddrspaceId,
     NotReady,
-};
-
-pub const err_to_code = blk: {
-    var lut: [4096]u16 = undefined;
-    var max_idx = 0;
-
-    for (@typeInfo(Error).error_set.?, 0..) |err, code| {
-        const val = @field(Error, err.name);
-        const idx = @intFromError(val);
-        max_idx = @max(max_idx, idx);
-
-        lut[idx] = code; 
-    }
-
-    break :blk @as([max_idx+1]u16, lut[0..max_idx+1].*);
-};
-
-pub const code_to_err = blk: {
-    const all_errs = @typeInfo(Error).error_set.?;
-    var lut: [all_errs.len]Error = undefined;
-
-    for (&lut, all_errs) |*entry, err| {
-        entry.* = @field(Error, err.name); 
-    }
-
-    break :blk lut;
+    BadFile,
 };
