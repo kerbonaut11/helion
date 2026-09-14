@@ -8,8 +8,8 @@ pub const Id = enum(u32) {
     nil = std.math.maxInt(u32),
     _,
 
-    pub fn format(self: Id, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-        try writer.print("t{X}", .{@intFromEnum(self)});
+    pub fn format(id: Id, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        try writer.print("t{X}", .{@intFromEnum(id)});
     }
 };
 
@@ -17,8 +17,8 @@ id: Id,
 
 pub const nil = Thread{.id = -1};
 
-pub fn format(self: Thread, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-    try writer.print("{f}", .{self.id});
+pub fn format(t: Thread, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    try writer.print("{f}", .{t.id});
 }
 
 pub const NewArgs = extern struct {
@@ -44,4 +44,9 @@ pub fn yield() void {
 
 pub fn yieldTo(thread: Thread) isize {
     return syscall.do(isize, .yield, .{thread});
+}
+
+/// Thread handle of caller
+pub fn self() Thread {
+    return .{.id = syscall.do(Thread.Id, .self_thread, .{})};
 }

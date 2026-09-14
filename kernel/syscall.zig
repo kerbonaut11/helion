@@ -20,6 +20,7 @@ pub fn do(num: Number, args: [6]usize) usize {
         .print_debug => wrap(printDebug, args),
         .map => wrap(map, args),
         .share_mem => wrap(shareMem, args),
+        .self_thread => wrap(selfThread, args),
         .new_thread => wrap(newThread, args),
         .yield => wrap(yield, args),
 
@@ -75,6 +76,10 @@ fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, le
     };
 
     try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
+}
+
+fn selfThread() !Thread.Id {
+    return Thread.current().id;
 }
 
 fn newThread(args_addr: VirtAddr) !void {
@@ -145,7 +150,7 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
 
     const res = @call(.auto, f, args);
 
-    res catch |err| {
+    _ = res catch |err| {
         std.log.debug("syscall error: {s}", .{@errorName(err)});
     };
 

@@ -8,6 +8,7 @@ pub const Number = enum(usize) {
     map,
     share_mem,
 
+    self_thread,
     new_thread,
     yield,
 
