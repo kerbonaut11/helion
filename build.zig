@@ -151,6 +151,7 @@ fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) *B
     
     exe.root_module.addImport("helion", b.modules.get("helion").?);
     exe.setLinkerScript(b.path("init/linker.ld"));
+    b.installArtifact(exe);
 
     return exe;
 }

@@ -6,26 +6,32 @@ const ipc = helion.ipc;
 const mem = helion.mem;
 const syscall = helion.syscall;
 
-pub fn Server(comptime File: type) type { return struct {
+pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     /// Caller buffers map to this address
     map_addr: *anyopaque,
     map_max_size: usize,
 
-    files: helion.HandleList(File, fs.File.Id),
+    // Tagged pointers of File or Dir
+    items: helion.HandleList(*anyopaque, fs.File.Id) = .empty,
 
     allocator: std.mem.Allocator,
 
     self_thread: Thread,
 
+    const Tag = enum(u1) {
+        file,
+        dir
+    };
+
     pub const OpenResult = union(enum) {
         local_file: *File,
+        local_dir: *Dir,
     };
 
     pub fn init(allocator: std.mem.Allocator, map_addr: *anyopaque, map_max_size: usize) @This() {
         return .{
             .map_addr = map_addr,
             .map_max_size = map_max_size,
-            .files = .empty,
             .allocator = allocator,
             .self_thread = .self(),
         };
@@ -71,24 +77,54 @@ pub fn Server(comptime File: type) type { return struct {
 
     fn open(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Open) !fs.Message.Open.Return {
         const path = try server.mapCallerSlice(caller, @intFromPtr(msg.path_ptr), msg.path_len);
-        const file = try server.getFile(file_id);
-        const new: OpenResult = try file.open(path, msg.options);
+        const dir = try server.getDir(file_id);
+        const new: OpenResult = try dir.open(path, msg.options);
 
         return switch (new) {
-            .local_file => .{
+            .local_file => |new_file| .{
                 .driver = server.self_thread.id,
-                .file = try server.addFile(file),
+                .file = try server.addFile(new_file),
+            },
+
+            .local_dir => |new_dir| .{
+                .driver = server.self_thread.id,
+                .file = try server.addDir(new_dir),
             }
         };
     }
 
+    fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.File.Id {
+        const raw = @intFromPtr(ptr) | @intFromEnum(tag);
+        std.log.debug("raw_ptr = {*}", .{ptr});
+        return server.items.alloc(@ptrFromInt(raw), server.allocator);
+    }
+
+    fn getItem(server: *@This(), id: fs.File.Id) !struct{*anyopaque, Tag} {
+        const raw = @intFromPtr(server.items.get(id) orelse return error.BadFile);
+        return .{
+            @ptrFromInt(raw & ~@as(usize, 1)),
+            @enumFromInt(raw & 1),
+        };
+    }
+
     fn getFile(server: *@This(), id: fs.File.Id) !*File {
-        return server.files.get(id) orelse return error.BadFile;
+        const ptr, const tag = try server.getItem(id);
+        if (tag != .file) return error.BadFile;
+        return @ptrCast(@alignCast(ptr));
+    }
+    fn getDir(server: *@This(), id: fs.File.Id) !*Dir {
+        const ptr, const tag = try server.getItem(id);
+        if (tag != .dir) return error.BadFile;
+        return @ptrCast(@alignCast(ptr));
     }
 
     pub fn addFile(server: *@This(), file: *File) !fs.File.Id {
-        return server.files.alloc(file, server.allocator);
+        return server.addItem(@ptrCast(file), .file);
     }
+    pub fn addDir(server: *@This(), dir: *Dir) !fs.File.Id {
+        return server.addItem(@ptrCast(dir), .dir);
+    }
+
 
     fn mapCallerSlice(server: *@This(), caller: Thread, addr: usize, len: usize) ![]u8 {
         // TODO: size check
