@@ -52,7 +52,5 @@ fn startup() !void {
 
     try initrd.init();
     const drv = try driver.spawn(initrd.findFile("tmpfs").?);
-
-    const f = helion.fs.File{.driver_thread = drv, .id = @enumFromInt(0)};
-    std.log.debug("{!}", .{f.open("", undefined)});
+    _ = drv;
 }

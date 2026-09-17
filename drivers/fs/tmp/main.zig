@@ -45,7 +45,7 @@ export fn main() void {
     var buf: [1024]u8 = undefined;
     var allocator = std.heap.FixedBufferAllocator.init(&buf);
 
-    var server = Server.init(allocator.allocator(), @ptrFromInt(0x100000), 0x10000);
+    var server = Server.init(allocator.allocator());
     _ = server.addDir(&dir) catch unreachable;
     server.run();
 }

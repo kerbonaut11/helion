@@ -28,10 +28,10 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         local_dir: *Dir,
     };
 
-    pub fn init(allocator: std.mem.Allocator, map_addr: *anyopaque, map_max_size: usize) @This() {
+    pub fn init(allocator: std.mem.Allocator) @This() {
         return .{
-            .map_addr = map_addr,
-            .map_max_size = map_max_size,
+            .map_addr = @ptrFromInt(mem.server_memory_scratch_start),
+            .map_max_size = mem.server_memory_scratch_size,
             .allocator = allocator,
             .self_thread = .self(),
         };
@@ -95,7 +95,6 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
 
     fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.File.Id {
         const raw = @intFromPtr(ptr) | @intFromEnum(tag);
-        std.log.debug("raw_ptr = {*}", .{ptr});
         return server.items.alloc(@ptrFromInt(raw), server.allocator);
     }
 
