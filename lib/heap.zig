@@ -1,5 +1,6 @@
 const std = @import("std");
 const helion = @import("helion");
+const mem = helion.mem;
 
 const BrkAllocator = @This();
 const builtin = @import("builtin");
@@ -31,7 +32,7 @@ pub const Error = Allocator.Error;
 
 const max_usize = math.maxInt(usize);
 const ushift = math.Log2Int(usize);
-const bigpage_size: comptime_int = @max(64 * 1024, helion.mem.page_size);
+const bigpage_size: comptime_int = @max(64 * 1024, mem.page_size);
 const bigpage_count = max_usize / bigpage_size;
 
 /// Because of storing free list pointers, the minimum size class is 3.
@@ -173,12 +174,16 @@ fn allocBigPages(n: usize) usize {
     return start_brk;
 }
 
-var heap_end: usize = helion.mem.heap_start;
+var heap_end: usize = 0;
 
 fn brk(addr: usize) usize {
+    if (heap_end == 0) {
+        heap_end = @intFromPtr(mem.reserveRegion(mem.gib * 32) catch return 0);
+    }
+
     if (addr == 0) return heap_end;
 
-    helion.mem.map(@ptrFromInt(heap_end), addr-heap_end, .{}) catch return heap_end;
+    mem.map(@ptrFromInt(heap_end), addr-heap_end, .{}) catch return heap_end;
 
     heap_end = addr;
     return heap_end;

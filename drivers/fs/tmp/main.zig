@@ -21,17 +21,16 @@ const Dir = struct {
         return .{.local_dir = dir};
     }
 };
-
 const File = struct {
     x: usize = 0,
 
-    pub fn read(file: *File, buf: []u8) !usize {
+    pub fn read(file: *File, _: u64, buf: []u8) !usize {
         _ = file;
         @memset(buf, '#');
         return buf.len;
     }
 
-    pub fn write(file: *File, buf: []const u8) !usize {
+    pub fn write(file: *File, _: u64, buf: []const u8) !usize {
         _ = file;
         return buf.len;
     }
@@ -42,10 +41,7 @@ const Server = fs.Server(File, Dir);
 export fn main() void {
     var dir: Dir = .{};
 
-    var buf: [1024]u8 = undefined;
-    var allocator = std.heap.FixedBufferAllocator.init(&buf);
-
-    var server = Server.init(allocator.allocator());
+    var server = Server.init(helion.heap.gpa) catch unreachable;
     _ = server.addDir(&dir) catch unreachable;
     server.run();
 }

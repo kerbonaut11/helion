@@ -8,14 +8,6 @@ pub const mib = 1024*kib;
 pub const gib = 1024*mib;
 pub const page_size = 0x1000;
 
-pub const heap_start = 4*gib; 
-pub const heap_end = 8*gib; 
-
-/// Map caller memory here
-pub const server_memory_scratch_start = heap_end; 
-pub const server_memory_scratch_size = gib; 
-pub const server_memory_scratch_end = server_memory_scratch_start + server_memory_scratch_size; 
-
 /// Flags for mmap
 pub const MapFlags = packed struct(usize) {
     read: bool = true,
@@ -56,4 +48,13 @@ pub fn takeMem(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: 
     var fixed_flags = flags;
     fixed_flags.mem_share_dir = .take;
     return syscall.do(syscall.Error!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
+}
+
+var mmap_start: usize = 8*gib;
+
+/// Reserve region in virtual memory
+pub fn reserveRegion(size: usize) !*anyopaque {
+    const addr = mmap_start;
+    mmap_start += std.mem.alignForward(usize, size, page_size);
+    return @ptrFromInt(addr);
 }

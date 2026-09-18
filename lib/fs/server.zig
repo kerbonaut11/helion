@@ -6,10 +6,19 @@ const ipc = helion.ipc;
 const mem = helion.mem;
 const syscall = helion.syscall;
 
+/// Handles passing file system calls to driver
+///
+/// Required methods:
+/// pub fn open(*Dir, path: []const u8, options: fs.OpenOptions) !Server.OpenResult
+///
+/// pub fn read(*File, offset: u64, []u8) !usize 
+/// pub fn write(*File, offset: u64, []const u8) !usize
+
 pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
-    /// Caller buffers map to this address
+    const map_max_size = 4 * mem.gib;
+
+    /// Caller buffers are mapped to this address
     map_addr: *anyopaque,
-    map_max_size: usize,
 
     // Tagged pointers of File or Dir
     items: helion.HandleList(*anyopaque, fs.File.Id) = .empty,
@@ -28,10 +37,9 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         local_dir: *Dir,
     };
 
-    pub fn init(allocator: std.mem.Allocator) @This() {
+    pub fn init(allocator: std.mem.Allocator) !@This() {
         return .{
-            .map_addr = @ptrFromInt(mem.server_memory_scratch_start),
-            .map_max_size = mem.server_memory_scratch_size,
+            .map_addr = try mem.reserveRegion(map_max_size),
             .allocator = allocator,
             .self_thread = .self(),
         };
@@ -66,13 +74,13 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     fn read(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Read) !usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
-        return file.read(buf);
+        return file.read(msg.offset, buf);
     }
 
     fn write(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Write) !usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
-        return file.write(buf);
+        return file.write(msg.offset, buf);
     }
 
     fn open(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Open) !fs.Message.Open.Return {

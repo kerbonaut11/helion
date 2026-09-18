@@ -37,12 +37,14 @@ pub const Message = extern struct {
 
     pub const Write = extern struct {
         pub const opcode: Opcode = .write;
+        offset: u64,
         buf_ptr: [*]const u8,
         buf_len: usize,
     };
 
     pub const Read = extern struct {
         pub const opcode: Opcode = .read;
+        offset: u64,
         buf_ptr: [*]u8,
         buf_len: usize,
     };
@@ -64,6 +66,7 @@ pub const File = struct {
         _,
     };
 
+    offset: u64,
     driver_thread: Thread,
     id: Id,
 
@@ -88,12 +91,26 @@ pub const File = struct {
         };
     }
 
-    pub fn read(file: File, buf: []u8) ReadError!usize {
-        return file.call(ReadError!usize, Message.Read{.buf_ptr = buf.ptr, .buf_len = buf.len});
+    pub fn read(file: *File, buf: []u8) ReadError!usize {
+        const bytes_read = try file.readAt(file.offset, buf);
+        file.offset += bytes_read;
+        return bytes_read;
     }
 
-    pub fn write(file: File, buf: []const u8) WriteError!usize {
-        return file.call(WriteError!usize, Message.Write{.buf_ptr = buf.ptr, .buf_len = buf.len});
+    pub fn write(file: *File, buf: []const u8) WriteError!usize {
+        const bytes_written = try file.writeAt(file.offset, buf);
+        file.offset += bytes_written;
+        return bytes_written;
+    }
+
+    pub fn readAt(file: File, offset: u64, buf: []u8) ReadError!usize {
+        const msg = Message.Read{.offset = offset, .buf_ptr = buf.ptr, .buf_len = buf.len};
+        return file.call(ReadError!usize, msg);
+    }
+
+    pub fn writeAt(file: File, offset: u64, buf: []const u8) WriteError!usize {
+        const msg = Message.Write{.offset = offset, .buf_ptr = buf.ptr, .buf_len = buf.len};
+        return file.call(WriteError!usize, msg);
     }
 };
 
