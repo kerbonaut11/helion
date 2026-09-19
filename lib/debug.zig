@@ -1,6 +1,5 @@
-const std = @import("std");
-const helion = @import("root.zig");
-const syscall = helion.syscall;
+const std = @import("helion");
+const syscall = std.syscall;
 
 pub var log_writer: std.Io.Writer = .{
     .vtable = &.{
@@ -55,4 +54,4 @@ pub fn panicFn(msg: []const u8, return_addr: ?usize) noreturn {
     while (true) {}
 }
 
-pub const default_panic = std.debug.FullPanic(panicFn);
+pub const default_panic = @import("std").debug.FullPanic(panicFn);

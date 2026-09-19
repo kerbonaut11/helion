@@ -1,8 +1,7 @@
-const std = @import("std");
-const helion = @import("helion");
-const Thread = helion.Thread;
-const ipc = helion.ipc;
-const syscall = helion.syscall;
+const std = @import("helion");
+const Thread = std.Thread;
+const ipc = std.ipc;
+const syscall = std.syscall;
 
 pub const Server = @import("fs/server.zig").Server;
 

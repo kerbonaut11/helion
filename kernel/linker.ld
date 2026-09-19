@@ -32,8 +32,11 @@ SECTIONS
       PROVIDE(data_start = .);
       *(.data .data.*)
       PROVIDE(data_end = .);
+
+      . = ALIGN(0x1000);
       *(.init_stack)
       PROVIDE(init_stack_end = .);
+
       PROVIDE(bss_start = .);
       *(.bss .bss.*)
       PROVIDE(bss_end = .);

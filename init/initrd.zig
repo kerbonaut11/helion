@@ -1,8 +1,7 @@
-const std = @import("std");
-const helion = @import("helion");
-const mem = helion.mem;
-const Header = helion.initrd.Header;
-const FileInfo = helion.initrd.FileInfo;
+const std = @import("helion");
+const mem = std.mem;
+const Header = std.initrd.Header;
+const FileInfo = std.initrd.FileInfo;
 
 export var initrd_paddr: usize linksection(".data") = undefined;
 

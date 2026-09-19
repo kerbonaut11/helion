@@ -1,10 +1,9 @@
-const std = @import("std");
-const helion = @import("helion");
-const fs = helion.fs;
-const Thread = helion.Thread;
-const ipc = helion.ipc;
-const mem = helion.mem;
-const syscall = helion.syscall;
+const std = @import("helion");
+const fs = std.fs;
+const Thread = std.Thread;
+const ipc = std.ipc;
+const mem = std.mem;
+const syscall = std.syscall;
 
 /// Handles passing file system calls to driver
 ///
@@ -21,7 +20,7 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     map_addr: *anyopaque,
 
     // Tagged pointers of File or Dir
-    items: helion.HandleList(*anyopaque, fs.File.Id) = .empty,
+    items: std.HandleList(*anyopaque, fs.File.Id) = .empty,
 
     allocator: std.mem.Allocator,
 
@@ -135,8 +134,8 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
 
     fn mapCallerSlice(server: *@This(), caller: Thread, addr: usize, len: usize) ![]u8 {
         // TODO: size check
-        const page_addr = std.mem.alignBackward(usize, addr, mem.page_size);
-        const end_page= std.mem.alignForward(usize, addr+len, mem.page_size);
+        const page_addr = std.mem.alignDown(addr, mem.page_size);
+        const end_page= std.mem.alignUp(addr+len, mem.page_size);
 
         mem.takeMem(
             caller,

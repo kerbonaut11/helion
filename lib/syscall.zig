@@ -1,6 +1,5 @@
-const std = @import("std");
-const helion = @import("helion");
-const arch = helion.arch;
+const std = @import("helion");
+const arch = std.arch;
 
 
 pub const Number = enum(usize) {

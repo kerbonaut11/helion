@@ -1,7 +1,7 @@
-const helion = @import("helion");
-const Thread = helion.Thread;
-const arch = helion.arch;
-const syscall = helion.syscall;
+const std = @import("helion");
+const Thread = std.Thread;
+const arch = std.arch;
+const syscall = std.syscall;
 
 pub fn send(receiver: Thread, message: anytype) !void {
     return syscall.fromWord(syscall.Error!void, arch.ipc(

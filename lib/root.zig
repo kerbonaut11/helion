@@ -6,6 +6,8 @@ pub const arch = switch (builtin.cpu.arch) {
     else => struct {},
 };
 
+pub const zig_std = @import("std");
+
 pub const initrd = @import("initrd.zig");
 pub const debug = @import("debug.zig");
 pub const syscall = @import("syscall.zig");
@@ -16,3 +18,14 @@ pub const driver = @import("driver.zig");
 pub const fs = @import("fs.zig");
 pub const heap = @import("heap.zig");
 pub const HandleList = @import("HandleList.zig").HandleList;
+pub const log = zig_std.log;
+pub const Options = zig_std.Options;
+pub const elf = zig_std.elf;
+pub const fmt = zig_std.fmt;
+pub const math = zig_std.math;
+pub const meta = zig_std.meta;
+pub const ArrayList = zig_std.ArrayList;
+
+pub const Io = struct {
+    pub const Writer = zig_std.Io.Writer;
+};

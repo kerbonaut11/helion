@@ -1,12 +1,11 @@
-const std = @import("std");
+const std = @import("helion");
 const Header = std.elf.Ehdr;
 const Segment = std.elf.Phdr;
 const Section = std.elf.Shdr;
+const mem = std.mem;
+const Thread = std.Thread;
+const FileInfo = std.initrd.FileInfo;
 const initrd = @import("initrd.zig");
-const helion = @import("helion");
-const mem = helion.mem;
-const Thread = helion.Thread;
-const FileInfo = helion.initrd.FileInfo;
 
 pub fn spawn(file: FileInfo) !Thread {
     const header: *const Header = initrd.getFPtr(Header, file, 0);
@@ -38,7 +37,7 @@ fn loadSegment(driver: Thread, file: FileInfo, segment: Segment) !void {
         driver,
         segment.p_vaddr, 
         initrd.getFPtr(anyopaque, file, segment.p_offset),
-        std.mem.alignForward(usize, segment.p_filesz, mem.page_size),
+        std.mem.alignUp(segment.p_filesz, mem.page_size),
         .{.read = flags.R, .write = flags.W, .exec = flags.X},
     );
 }

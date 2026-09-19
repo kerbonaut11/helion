@@ -1,6 +1,5 @@
-const std = @import("std");
-const helion = @import("helion");
-const mem = helion.mem;
+const std = @import("helion");
+const mem = std.mem;
 
 const BrkAllocator = @This();
 const builtin = @import("builtin");
@@ -164,7 +163,7 @@ fn allocBigPages(n: usize) usize {
 
     const prev_brk = global.prev_brk;
     const start_brk = if (prev_brk == 0)
-        std.mem.alignForward(usize, brk(0), bigpage_size)
+        brk(0)
     else
         prev_brk;
     const end_brk = start_brk + pow2_pages * bigpage_size;

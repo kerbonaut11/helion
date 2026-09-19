@@ -100,22 +100,10 @@ pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
     return @ptrFromInt(addr+phys_mirror_start);
 }
 
-pub fn alignUp(addr: usize, @"align": usize) usize {
-    return std.mem.alignForward(usize, addr, @"align");
-}
-
-pub fn alignDown(addr: usize, @"align": usize) usize {
-    return std.mem.alignBackward(usize, addr, @"align");
-}
-
-// Conver pointer to usize or return usize
-pub fn addrToInt(x: anytype) usize {
-    return if (@typeInfo(@TypeOf(x)) == .pointer) @intFromPtr(x) else x;
-} 
-
-pub fn isAligned(addr: anytype, @"align": usize) bool {
-    return std.mem.isAligned(addrToInt(addr), @"align");
-}
+pub const alignUp = helion.mem.alignUp;
+pub const alignDown = helion.mem.alignDown;
+pub const addrToInt = helion.mem.addrToInt;
+pub const isAligned = helion.mem.isAligned;
 
 pub const kernel_stacks_start = 0xffff830000000000;
 // address where the next kernel stack will be allocated

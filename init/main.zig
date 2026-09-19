@@ -1,10 +1,9 @@
-const std = @import("std");
-const helion = @import("helion");
-const debug = helion.debug;
-const mem = helion.mem;
-const syscall = helion.syscall;
-const Thread = helion.Thread;
-const ipc = helion.ipc;
+const std = @import("helion");
+const debug = std.debug;
+const mem = std.mem;
+const syscall = std.syscall;
+const Thread = std.Thread;
+const ipc = std.ipc;
 
 pub const std_options: std.Options = .{
     .logFn = debug.logFn,

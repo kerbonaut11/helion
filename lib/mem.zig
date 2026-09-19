@@ -1,7 +1,30 @@
-const std = @import("std");
-const helion = @import("helion");
-const syscall = helion.syscall;
-const Thread = helion.Thread;
+const std = @import("helion");
+const syscall = std.syscall;
+const Thread = std.Thread;
+
+const std_mem = @import("std").mem;
+pub const eql = std_mem.eql;
+pub const asBytes = std_mem.asBytes;
+pub const Alignment = std_mem.Alignment;
+pub const Allocator = std_mem.Allocator;
+
+pub fn alignUp(addr: usize, @"align": usize) usize {
+    return std_mem.alignForward(usize, addr, @"align");
+}
+
+pub fn alignDown(addr: usize, @"align": usize) usize {
+    return std_mem.alignBackward(usize, addr, @"align");
+}
+
+// Conver pointer to usize or return usize
+pub fn addrToInt(x: anytype) usize {
+    return if (@typeInfo(@TypeOf(x)) == .pointer) @intFromPtr(x) else x;
+} 
+
+pub fn isAligned(addr: anytype, @"align": usize) bool {
+    return addrToInt(addr) % @"align" == 0;
+}
+
 
 pub const kib = 1024;
 pub const mib = 1024*kib;
@@ -55,6 +78,6 @@ var mmap_start: usize = 8*gib;
 /// Reserve region in virtual memory
 pub fn reserveRegion(size: usize) !*anyopaque {
     const addr = mmap_start;
-    mmap_start += std.mem.alignForward(usize, size, page_size);
+    mmap_start += std.mem.alignUp(size, page_size);
     return @ptrFromInt(addr);
 }

@@ -40,12 +40,13 @@ export fn switchToHHM() noreturn {
             root_table.makeRoot();
 
             asm volatile (
-                \\ lla t0, main
+                \\ lla t0, hhmJump
                 \\ add t0, t0, %[hhm_offset]
-                \\ lla sp, init_stack_end
-                \\ add sp, sp, %[hhm_offset]
                 \\ jr t0
-                :: [hhm_offset] "r" (hhm_offset)
+                \\hhmJump:
+                \\ lla sp, init_stack_end
+                \\ j main
+                :: [hhm_offset] "{t1}" (hhm_offset)
             );
         }
     }

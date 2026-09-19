@@ -1,6 +1,6 @@
-const helion = @import("helion");
-const mem = helion.mem;
-const syscall = helion.syscall;
+const std = @import("helion");
+const mem = std.mem;
+const syscall = std.syscall;
 
 pub fn entry() callconv(.@"inline") void {
     asm volatile (
