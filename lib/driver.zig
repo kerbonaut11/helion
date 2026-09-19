@@ -2,7 +2,9 @@ const std = @import("helion");
 const mem = std.mem;
 const syscall = std.syscall;
 
-pub fn entry() callconv(.@"inline") void {
+const root = @import("root");
+
+pub fn entry() callconv(.naked) void {
     asm volatile (
         \\ li a0, %[sys_map] 
         \\ lla a1, bss_start 
@@ -25,9 +27,22 @@ pub fn entry() callconv(.@"inline") void {
         \\ ecall
 
         \\ add sp, a1, a2
-        \\ jal main
+        \\ jal _driverPreMain
         :: [stack_size] "i" (0x10000),
            [bss_flags] "i" (mem.MapFlags{.write = true}),
            [sys_map] "i" (syscall.Number.map)
     );
+}
+
+fn driverPreMain() callconv(.c) void {
+    root.main() catch |err| {
+        std.debug.panic("driver {s} fatal error: {}", .{root.driver_name, err});
+    };
+}
+
+comptime {
+    if (@hasDecl(root, "driver_name")) {
+        @export(&entry, .{.name = "_start"});
+        @export(&driverPreMain, .{.name = "_driverPreMain"});
+    }
 }

@@ -4,6 +4,7 @@ const ipc = std.ipc;
 const syscall = std.syscall;
 
 pub const Server = @import("fs/server.zig").Server;
+pub const path = @import("fs/path.zig");
 
 pub const OpenOptions = packed struct(usize) {
     write: bool = false,
@@ -80,8 +81,8 @@ pub const File = struct {
         return syscall.fromWord(T, res);
     }
 
-    pub fn open(file: File, path: []const u8, options: OpenOptions) OpenError!File {
-        const msg = Message.Open{.path_ptr = path.ptr, .path_len = path.len, .options = options};
+    pub fn open(file: File, rel_path: []const u8, options: OpenOptions) OpenError!File {
+        const msg = Message.Open{.path_ptr = rel_path.ptr, .path_len = rel_path.len, .options = options};
         const res = try file.call(OpenError!Message.Open.Return, msg);
 
         return .{
@@ -113,6 +114,12 @@ pub const File = struct {
     }
 };
 
-pub const OpenError = error{BadFile};
+pub const OpenError = error{
+    BadFile,
+    IsNotDir,
+    IsDir,
+    FileNotFound,
+};
+
 pub const WriteError = error{BadFile};
 pub const ReadError = error{BadFile};

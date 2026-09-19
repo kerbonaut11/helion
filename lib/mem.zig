@@ -5,6 +5,8 @@ const Thread = std.Thread;
 const std_mem = @import("std").mem;
 pub const eql = std_mem.eql;
 pub const asBytes = std_mem.asBytes;
+pub const indexOfScalar = std_mem.indexOfScalar;
+pub const splitScalar = std_mem.splitScalar;
 pub const Alignment = std_mem.Alignment;
 pub const Allocator = std_mem.Allocator;
 

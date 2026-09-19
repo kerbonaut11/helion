@@ -25,7 +25,13 @@ pub const fmt = zig_std.fmt;
 pub const math = zig_std.math;
 pub const meta = zig_std.meta;
 pub const ArrayList = zig_std.ArrayList;
+pub const HashMap = zig_std.HashMapUnmanaged;
+pub const StringHashMap = zig_std.StringHashMapUnmanaged;
 
 pub const Io = struct {
     pub const Writer = zig_std.Io.Writer;
 };
+
+comptime {
+    _ = driver;
+}
