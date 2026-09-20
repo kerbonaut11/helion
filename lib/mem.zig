@@ -50,29 +50,33 @@ pub const MapFlags = packed struct(usize) {
     _pad: u59 = 0,
 };
 
-pub fn map(addr: *const anyopaque, len: usize, flags: MapFlags) !void {
+pub const MapError = error {OutOfMemory, InvalidUserPtr};
+
+pub fn map(addr: *const anyopaque, len: usize, flags: MapFlags) MapError!void {
     // TODO assert !flags.fixed_phys
-    return syscall.do(syscall.Error!void, .map, .{addr, len, flags});
+    return syscall.do(MapError!void, .map, .{addr, len, flags});
 }
 
-pub fn mapTo(addr: *const anyopaque, phys_addr: usize, len: usize, flags: MapFlags) !void {
+pub fn mapTo(addr: *const anyopaque, phys_addr: usize, len: usize, flags: MapFlags) MapError!void {
     var fixed_flags = flags;
     fixed_flags.fixed_phys = true;
-    return syscall.do(syscall.Error!void,  .map, .{addr, len, fixed_flags, phys_addr});
+    return syscall.do(MapError!void,  .map, .{addr, len, fixed_flags, phys_addr});
 }
 
+pub const ShareMemError = MapError || error {ThreadNotFound};
+
 /// Maps memory in other addrspace at 'dest_addr' to same memory in current addrspace at 'src_addr'
-pub fn sendMem(dest_thread: Thread, dest_addr: usize, src_addr: *const anyopaque, len: usize, flags: MapFlags) !void {
+pub fn sendMem(dest_thread: Thread, dest_addr: usize, src_addr: *const anyopaque, len: usize, flags: MapFlags) ShareMemError!void {
     var fixed_flags = flags;
     fixed_flags.mem_share_dir = .send;
-    return syscall.do(syscall.Error!void, .share_mem, .{dest_thread, dest_addr, src_addr, len, fixed_flags});
+    return syscall.do(ShareMemError!void, .share_mem, .{dest_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
 /// Maps memory in current addrspace at 'dest_addr' to same memory in other addrspace at 'src_addr'
-pub fn takeMem(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: usize, flags: MapFlags) !void {
+pub fn takeMem(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: usize, flags: MapFlags) ShareMemError!void {
     var fixed_flags = flags;
     fixed_flags.mem_share_dir = .take;
-    return syscall.do(syscall.Error!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
+    return syscall.do(ShareMemError!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
 var mmap_start: usize = 8*gib;

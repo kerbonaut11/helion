@@ -74,12 +74,11 @@ fn errToCode(err: Error) usize {
         error.OutOfMemory => 3,
         error.InvalidParam => 4,
         error.UnwantedReply => 5,
-        error.BadAddrspaceId => 6,
+        error.FileNotFound => 6,
         error.NotReady => 7,
         error.BadFile => 8,
         error.IsDir => 9,
         error.IsNotDir => 10,
-        error.FileNotFound => 11,
     };
 }
 
@@ -102,10 +101,9 @@ pub const Error = error {
     OutOfMemory,
     InvalidParam,
     UnwantedReply,
-    BadAddrspaceId,
+    FileNotFound,
     NotReady,
     BadFile,
     IsDir,
     IsNotDir,
-    FileNotFound,
 };

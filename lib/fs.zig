@@ -16,11 +16,44 @@ pub const OpenOptions = packed struct(usize) {
     _pad: u60 = 0,
 };
 
+pub const MapOptions = packed struct(usize) {
+    read: bool = true,
+    write: bool = false,
+    exec: bool = false,
+    _pad: u61 = 0,
+
+    pub fn toMapFlags(options: MapOptions) std.mem.MapFlags {
+        return .{
+            .exec = options.exec,
+            .write = options.write,
+            .read = options.read,
+        };
+    }
+};
+
+
+pub const OpenError = error{
+    BadFile,
+    IsNotDir,
+    IsDir,
+    FileNotFound,
+    OutOfMemory,
+};
+
+pub const WriteError = error{BadFile};
+pub const ReadError = error{BadFile};
+
+pub const MapError = error{
+    BadFile,
+    InvalidParam,
+} || std.mem.ShareMemError;
+
 pub const Message = extern struct {
     pub const Opcode = enum(u32) {
         open,
         write,
         read,
+        map,
     };
 
     pub const Open = extern struct {
@@ -49,10 +82,20 @@ pub const Message = extern struct {
         buf_len: usize,
     };
 
+    pub const Map = extern struct {
+        pub const opcode: Opcode = .map;
+
+        offset: u64,
+        addr: usize,
+        len: usize,
+        options: MapOptions,
+    };
+
     pub const Data = extern union {
         open: Open,
         write: Write,
         read: Read,
+        map: Map,
     };
 
     opcode: Opcode,
@@ -88,6 +131,7 @@ pub const File = struct {
         return .{
             .driver_thread = .{.id = res.driver},
             .id = res.file,
+            .offset = 0,
         };
     }
 
@@ -112,14 +156,14 @@ pub const File = struct {
         const msg = Message.Write{.offset = offset, .buf_ptr = buf.ptr, .buf_len = buf.len};
         return file.call(WriteError!usize, msg);
     }
-};
 
-pub const OpenError = error{
-    BadFile,
-    IsNotDir,
-    IsDir,
-    FileNotFound,
+    pub fn map(file: File, addr: *anyopaque, len: usize, offset: usize, options: MapOptions) MapError!void {
+        const msg = Message.Map{
+            .addr = @intFromPtr(addr),
+            .len = len,
+            .offset = offset,
+            .options = options,
+        };
+        return file.call(MapError!void, msg);
+    }
 };
-
-pub const WriteError = error{BadFile};
-pub const ReadError = error{BadFile};

@@ -26,7 +26,7 @@ pub fn init(parent: ?*Dir) !*Dir {
     return dir;
 }
 
-pub fn open(base_dir: *Dir, path: []const u8, options: fs.OpenOptions) !Server.OpenResult {
+pub fn open(base_dir: *Dir, path: []const u8, options: fs.OpenOptions) fs.OpenError!Server.OpenResult {
     var current: Server.OpenResult = .{.local_dir = base_dir};
     var path_rest = path;
 

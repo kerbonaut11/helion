@@ -67,22 +67,27 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
                 const res = server.write(caller, msg.file, msg.data.write);
                 ipc.reply(caller, syscall.toWord(res)) catch {};
             },
+
+            .map => {
+                const res = server.map(caller, msg.file, msg.data.map);
+                ipc.reply(caller, syscall.toWord(res)) catch {};
+            }
         }
     }
 
-    fn read(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Read) !usize {
+    fn read(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Read) fs.ReadError!usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
         return file.read(msg.offset, buf);
     }
 
-    fn write(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Write) !usize {
+    fn write(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Write) fs.WriteError!usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
         return file.write(msg.offset, buf);
     }
 
-    fn open(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Open) !fs.Message.Open.Return {
+    fn open(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Open) fs.OpenError!fs.Message.Open.Return {
         const path = try server.mapCallerSlice(caller, @intFromPtr(msg.path_ptr), msg.path_len);
         const dir = try server.getDir(file_id);
         const new: OpenResult = try dir.open(path, msg.options);
@@ -98,6 +103,15 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
                 .file = try server.addDir(new_dir),
             }
         };
+    }
+
+    fn map(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Map) fs.MapError!void {
+        const file = try server.getFile(file_id);
+
+        if (!mem.isAligned(msg.addr, mem.page_size)) return error.InvalidParam;
+        if (!mem.isAligned(msg.offset, mem.page_size)) return error.InvalidParam;
+        
+        try file.map(caller, msg.addr, msg.len, msg.offset, msg.options);
     }
 
     fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.File.Id {
