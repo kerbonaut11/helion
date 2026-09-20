@@ -5,6 +5,9 @@ const syscall = std.syscall;
 
 pub const Server = @import("fs/server.zig").Server;
 pub const path = @import("fs/path.zig");
+pub const Handle = @import("fs/Handle.zig");
+pub const File = @import("fs/File.zig");
+pub const Dir = @import("fs/Dir.zig");
 
 pub const OpenOptions = packed struct(usize) {
     write: bool = false,
@@ -64,7 +67,7 @@ pub const Message = extern struct {
 
         pub const Return = extern struct {
             driver: Thread.Id,
-            file: File.Id
+            file: Handle.Id
         };
     };
 
@@ -99,71 +102,6 @@ pub const Message = extern struct {
     };
 
     opcode: Opcode,
-    file: File.Id,
+    file: Handle.Id,
     data: Data,
-};
-
-pub const File = struct {
-    pub const Id = enum(u32) {
-        nil = std.math.maxInt(u32),
-        _,
-    };
-
-    offset: u64,
-    driver_thread: Thread,
-    id: Id,
-
-    fn call(file: File, comptime T: type, data: anytype) T {
-        const opcode = @TypeOf(data).opcode;
-        const message = Message {
-            .opcode = opcode,
-            .file = file.id,
-            .data = @unionInit(Message.Data, @tagName(opcode), data)
-        };
-        const res = ipc.call(usize, file.driver_thread, message) catch return error.BadFile;
-        return syscall.fromWord(T, res);
-    }
-
-    pub fn open(file: File, rel_path: []const u8, options: OpenOptions) OpenError!File {
-        const msg = Message.Open{.path_ptr = rel_path.ptr, .path_len = rel_path.len, .options = options};
-        const res = try file.call(OpenError!Message.Open.Return, msg);
-
-        return .{
-            .driver_thread = .{.id = res.driver},
-            .id = res.file,
-            .offset = 0,
-        };
-    }
-
-    pub fn read(file: *File, buf: []u8) ReadError!usize {
-        const bytes_read = try file.readAt(file.offset, buf);
-        file.offset += bytes_read;
-        return bytes_read;
-    }
-
-    pub fn write(file: *File, buf: []const u8) WriteError!usize {
-        const bytes_written = try file.writeAt(file.offset, buf);
-        file.offset += bytes_written;
-        return bytes_written;
-    }
-
-    pub fn readAt(file: File, offset: u64, buf: []u8) ReadError!usize {
-        const msg = Message.Read{.offset = offset, .buf_ptr = buf.ptr, .buf_len = buf.len};
-        return file.call(ReadError!usize, msg);
-    }
-
-    pub fn writeAt(file: File, offset: u64, buf: []const u8) WriteError!usize {
-        const msg = Message.Write{.offset = offset, .buf_ptr = buf.ptr, .buf_len = buf.len};
-        return file.call(WriteError!usize, msg);
-    }
-
-    pub fn map(file: File, addr: *anyopaque, len: usize, offset: usize, options: MapOptions) MapError!void {
-        const msg = Message.Map{
-            .addr = @intFromPtr(addr),
-            .len = len,
-            .offset = offset,
-            .options = options,
-        };
-        return file.call(MapError!void, msg);
-    }
 };

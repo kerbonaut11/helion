@@ -52,10 +52,10 @@ fn startup() !void {
     try initrd.init();
     const drv = try driver.spawn(initrd.findFile("tmpfs").?);
 
-    const root = std.fs.File{.driver_thread = drv, .id = @enumFromInt(0), .offset = 0};
-    var file = try root.open("a", .{.create = true});
-    _ = try file.write("aaaa");
-    const addr = try std.mem.reserveRegion(mem.page_size);
-    _ = try file.map(addr, 4, 0, .{});
-    std.log.debug("{s}", .{@as([*]const u8, @ptrCast(addr))[0..4]});
+    const root = std.fs.Dir{.handle = .{.driver_thread = drv, .id = @enumFromInt(0), .offset = 0}};
+    var file = try root.createFile("a", .{});
+    var buf: [8]u8 = undefined;
+    _ = try file.writeAt(0, "helloooo");
+    _ = try file.read(&buf);
+    std.log.debug("{s}", .{buf});
 }

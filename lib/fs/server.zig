@@ -20,7 +20,7 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     map_addr: *anyopaque,
 
     // Tagged pointers of File or Dir
-    items: std.HandleList(*anyopaque, fs.File.Id) = .empty,
+    items: std.HandleList(*anyopaque, fs.Handle.Id) = .empty,
 
     allocator: std.mem.Allocator,
 
@@ -75,19 +75,19 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         }
     }
 
-    fn read(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Read) fs.ReadError!usize {
+    fn read(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Read) fs.ReadError!usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
         return file.read(msg.offset, buf);
     }
 
-    fn write(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Write) fs.WriteError!usize {
+    fn write(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Write) fs.WriteError!usize {
         const buf = try server.mapCallerSlice(caller, @intFromPtr(msg.buf_ptr), msg.buf_len);
         const file = try server.getFile(file_id);
         return file.write(msg.offset, buf);
     }
 
-    fn open(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Open) fs.OpenError!fs.Message.Open.Return {
+    fn open(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Open) fs.OpenError!fs.Message.Open.Return {
         const path = try server.mapCallerSlice(caller, @intFromPtr(msg.path_ptr), msg.path_len);
         const dir = try server.getDir(file_id);
         const new: OpenResult = try dir.open(path, msg.options);
@@ -105,7 +105,7 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         };
     }
 
-    fn map(server: *@This(), caller: Thread, file_id: fs.File.Id, msg: fs.Message.Map) fs.MapError!void {
+    fn map(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Map) fs.MapError!void {
         const file = try server.getFile(file_id);
 
         if (!mem.isAligned(msg.addr, mem.page_size)) return error.InvalidParam;
@@ -114,12 +114,12 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         try file.map(caller, msg.addr, msg.len, msg.offset, msg.options);
     }
 
-    fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.File.Id {
+    fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.Handle.Id {
         const raw = @intFromPtr(ptr) | @intFromEnum(tag);
         return server.items.alloc(@ptrFromInt(raw), server.allocator);
     }
 
-    fn getItem(server: *@This(), id: fs.File.Id) !struct{*anyopaque, Tag} {
+    fn getItem(server: *@This(), id: fs.Handle.Id) !struct{*anyopaque, Tag} {
         const raw = @intFromPtr(server.items.get(id) orelse return error.BadFile);
         return .{
             @ptrFromInt(raw & ~@as(usize, 1)),
@@ -127,21 +127,21 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         };
     }
 
-    fn getFile(server: *@This(), id: fs.File.Id) !*File {
+    fn getFile(server: *@This(), id: fs.Handle.Id) !*File {
         const ptr, const tag = try server.getItem(id);
         if (tag != .file) return error.BadFile;
         return @ptrCast(@alignCast(ptr));
     }
-    fn getDir(server: *@This(), id: fs.File.Id) !*Dir {
+    fn getDir(server: *@This(), id: fs.Handle.Id) !*Dir {
         const ptr, const tag = try server.getItem(id);
         if (tag != .dir) return error.BadFile;
         return @ptrCast(@alignCast(ptr));
     }
 
-    pub fn addFile(server: *@This(), file: *File) !fs.File.Id {
+    pub fn addFile(server: *@This(), file: *File) !fs.Handle.Id {
         return server.addItem(@ptrCast(file), .file);
     }
-    pub fn addDir(server: *@This(), dir: *Dir) !fs.File.Id {
+    pub fn addDir(server: *@This(), dir: *Dir) !fs.Handle.Id {
         return server.addItem(@ptrCast(dir), .dir);
     }
 
