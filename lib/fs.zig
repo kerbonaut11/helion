@@ -51,12 +51,15 @@ pub const MapError = error{
     InvalidParam,
 } || std.mem.ShareMemError;
 
+pub const GetSizeError = error{BadFile};
+
 pub const Message = extern struct {
     pub const Opcode = enum(u32) {
         open,
         write,
         read,
         map,
+        get_size,
     };
 
     pub const Open = extern struct {
@@ -94,11 +97,16 @@ pub const Message = extern struct {
         options: MapOptions,
     };
 
+    pub const GetSize = extern struct {
+        pub const opcode: Opcode = .get_size;
+    };
+
     pub const Data = extern union {
         open: Open,
         write: Write,
         read: Read,
         map: Map,
+        get_size: GetSize,
     };
 
     opcode: Opcode,

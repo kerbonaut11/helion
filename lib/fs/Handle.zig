@@ -69,3 +69,7 @@ pub fn map(file: Handle, addr: *anyopaque, len: usize, offset: usize, options: f
     return file.call(fs.MapError!void, msg);
 }
 
+pub fn getSize(file: Handle) !u64 {
+    return file.call(fs.GetSizeError!u64, Message.GetSize{});
+}
+

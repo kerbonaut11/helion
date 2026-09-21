@@ -58,4 +58,5 @@ fn startup() !void {
     _ = try file.writeAt(0, "helloooo");
     _ = try file.read(&buf);
     std.log.debug("{s}", .{buf});
+    std.log.debug("{}", .{try file.getSize()});
 }

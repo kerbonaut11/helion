@@ -12,6 +12,8 @@ const syscall = std.syscall;
 ///
 /// pub fn read(*File, offset: u64, []u8) !usize 
 /// pub fn write(*File, offset: u64, []const u8) !usize
+/// pub fn map(*File, caller: std.Thread, addr: usize, len: usize, offset: u64, fs.MapOptions) !void
+/// pub fn getSize(*File) !u64
 
 pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     const map_max_size = 4 * mem.gib;
@@ -53,26 +55,16 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
 
     fn handleCall(server: *@This(), caller: Thread, msg: fs.Message) void {
         switch (msg.opcode) {
-            .open => {
-                const res = server.open(caller, msg.file, msg.data.open);
-                ipc.reply(caller, syscall.toWord(res)) catch {};
-            },
-
-            .read => {
-                const res = server.read(caller, msg.file, msg.data.read);
-                ipc.reply(caller, syscall.toWord(res)) catch {};
-            },
-
-            .write => {
-                const res = server.write(caller, msg.file, msg.data.write);
-                ipc.reply(caller, syscall.toWord(res)) catch {};
-            },
-
-            .map => {
-                const res = server.map(caller, msg.file, msg.data.map);
-                ipc.reply(caller, syscall.toWord(res)) catch {};
-            }
+            .open => wrapCall(caller, server.open(caller, msg.file, msg.data.open)),
+            .read => wrapCall(caller, server.read(caller, msg.file, msg.data.read)),
+            .write => wrapCall(caller, server.write(caller, msg.file, msg.data.write)),
+            .map => wrapCall(caller, server.map(caller, msg.file, msg.data.map)),
+            .get_size => wrapCall(caller, server.getSize(msg.file)),
         }
+    }
+
+    fn wrapCall(caller: Thread, res: anytype) void {
+        ipc.reply(caller, syscall.toWord(res)) catch {};
     }
 
     fn read(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Read) fs.ReadError!usize {
@@ -112,6 +104,11 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         if (!mem.isAligned(msg.offset, mem.page_size)) return error.InvalidParam;
         
         try file.map(caller, msg.addr, msg.len, msg.offset, msg.options);
+    }
+
+    fn getSize(server: *@This(), file_id: fs.Handle.Id) fs.GetSizeError!u64 {
+        const file = try server.getFile(file_id);
+        return file.getSize();
     }
 
     fn addItem(server: *@This(), ptr: *anyopaque, tag: Tag) !fs.Handle.Id {

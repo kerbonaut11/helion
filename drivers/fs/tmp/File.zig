@@ -86,6 +86,10 @@ pub fn map(file: *File, caller: std.Thread, addr: usize, len: usize, offset: u64
     }
 }
 
+pub fn getSize(file: *File) u64 {
+    return file.size;
+}
+
 
 const page_allocator = struct {
     var end_page: [*][mem.page_size]u8 = undefined;
