@@ -45,6 +45,7 @@ pub const Flags = packed struct {
             .read = flags.read,
             .write = flags.write,
             .execute = flags.exec,
+            .no_cache = flags.no_cache,
             .user = true,
         };
     }

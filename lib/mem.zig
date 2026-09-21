@@ -38,6 +38,8 @@ pub const MapFlags = packed struct(usize) {
     read: bool = true,
     write: bool = true,
     exec: bool = false,
+    /// For MMIO
+    no_cache: bool = false,
 
     fixed_phys: bool = false,
 
@@ -47,7 +49,7 @@ pub const MapFlags = packed struct(usize) {
         take
     } = @enumFromInt(0),
 
-    _pad: u59 = 0,
+    _pad: u58 = 0,
 };
 
 pub const MapError = error {OutOfMemory, InvalidUserPtr};
@@ -82,7 +84,7 @@ pub fn takeMem(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: 
 var mmap_start: usize = 8*gib;
 
 /// Reserve region in virtual memory
-pub fn reserveRegion(size: usize) !*anyopaque {
+pub fn reserveRegion(size: usize) !*align(page_size) anyopaque {
     const addr = mmap_start;
     mmap_start += std.mem.alignUp(size, page_size);
     return @ptrFromInt(addr);
