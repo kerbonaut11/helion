@@ -60,6 +60,7 @@ pub fn build(b: *Build) !void {
     const init = buildInit(b, config);
     const drivers = .{
         buildDriver(b, config, "tmpfs", "drivers/fs/tmp/main.zig"),
+        buildDriver(b, config, "virtio_blk", "drivers/blk/virtio/main.zig"),
     };
     const image = makeImage(b, kernel, init, &drivers);
 
@@ -118,7 +119,7 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
     return bin.getOutput();
 }
 
-pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, drivers: []const *Build.Step.Compile) Build.LazyPath {
+pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, drivers: []const Driver) Build.LazyPath {
     const cmd = b.addRunArtifact(buildTool(b, "mkimg", "mkimg.zig"));
 
     cmd.addArg("-k");
@@ -130,7 +131,7 @@ pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, driver
     for (drivers) |driver| {
         const prefix = std.fmt.allocPrint(b.allocator, "{s}=", .{driver.name}) catch unreachable;
         cmd.addArg("-f");
-        cmd.addPrefixedFileArg(prefix, driver.getEmittedBin());
+        cmd.addPrefixedFileArg(prefix, driver.bin);
     }
 
     cmd.addArg("-o");
@@ -139,13 +140,18 @@ pub fn makeImage(b: *Build, kernel: Build.LazyPath, init: Build.LazyPath, driver
     return out;
 }
 
-fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) *Build.Step.Compile {
+const Driver = struct {
+    name: []const u8,
+    bin: Build.LazyPath,
+};
+
+fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) Driver {
     const exe = b.addExecutable(.{
         .name = name,
         .root_module = b.addModule(name, .{
             .target = config.getTarget(b),
             .optimize = config.optimize,
-            .root_source_file = b.path(root)
+            .root_source_file = b.path(root),
         })
     });
     
@@ -153,15 +159,24 @@ fn buildDriver(b: *Build, config: Config, name: []const u8, root: []const u8) *B
     exe.setLinkerScript(b.path("init/linker.ld"));
     b.installArtifact(exe);
 
-    return exe;
+    return .{
+        .name = name,
+        .bin = exe.getEmittedBin(),
+    };
 }
 
 fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
     const cmd = b.addSystemCommand(switch (config.arch) {
-        .riscv64 => &.{"qemu-system-riscv64", "-M", "virt", "-kernel"},
+        .riscv64 => &.{"qemu-system-riscv64", "-M", "virt"},
         else => unreachable,
     });
 
+    cmd.addArg("-drive");
+    cmd.addPrefixedFileArg("if=none,id=d0,file=", image);
+
+    cmd.addArgs(&.{"-device", "virtio-blk-device,drive=d0"});
+
+    cmd.addArg("-kernel");
     cmd.addFileArg(image);
 
     if (b.option(bool, "debug", "") orelse false) {

@@ -36,3 +36,30 @@ fn loadSegment(driver: Thread, file: FileInfo, segment: Elf.Segment) !void {
         .{.read = flags.R, .write = flags.W, .exec = flags.X},
     );
 }
+
+pub fn spawnVirtio(paddr: usize) void {
+    const device = virtio.Device.init(paddr) catch |err| {
+        std.log.warn("failed initialize virtio device at {x}: {}", .{paddr, err});
+        return;
+    };
+
+    trySpawnVirtio(device) catch |err| {
+        std.log.warn("failed to load driver for virtio {s}: {}", .{device.regs.device_id.name(), err});
+        return;
+    };
+
+    std.log.info("loaded driver for virtio {s}", .{device.regs.device_id.name()});
+}
+
+pub fn trySpawnVirtio(device: virtio.Device) !void {
+    const driver_name = switch (device.regs.device_id) {
+        .block_device => "virtio_blk",
+        else => return error.NoDriver,
+    };
+
+    const driver_file = initrd.findFile(driver_name) orelse return error.NoDriver;
+
+    const driver = try spawn(driver_file);
+
+    try std.ipc.send(driver, device.addr);
+}

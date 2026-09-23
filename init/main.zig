@@ -52,6 +52,6 @@ fn startup() !void {
     try initrd.init();
     _ = try driver.spawn(initrd.findFile("tmpfs").?);
 
-    const dev = try std.driver.virtio.Device.init(0x10008000);
-    std.log.debug("{}", .{dev.regs.device_id});
+    // TODO dont hard code
+    driver.spawnVirtio(0x10008000);
 }

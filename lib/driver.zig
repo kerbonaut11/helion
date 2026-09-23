@@ -4,6 +4,8 @@ const syscall = std.syscall;
 
 const root = @import("root");
 
+pub const virtio = @import("driver/virtio.zig");
+
 pub fn entry() callconv(.naked) void {
     asm volatile (
         \\ li a0, %[sys_map] 
@@ -38,6 +40,8 @@ fn driverPreMain() callconv(.c) void {
     root.main() catch |err| {
         std.debug.panic("driver {s} fatal error: {}", .{root.driver_name, err});
     };
+
+    while (true) {}
 }
 
 comptime {
