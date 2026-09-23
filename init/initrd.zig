@@ -42,6 +42,10 @@ pub fn getFMultiPtr(comptime T: type, file: FileInfo, offset: usize) [*]const T 
     return @ptrCast(getFPtr(T, file, offset));
 }
 
+pub fn getFileData(file: FileInfo) []align(mem.page_size) const u8 {
+    return @alignCast(getFMultiPtr(u8, file, 0)[0..file.data_size]);
+}
+
 pub fn findFile(name: []const u8) ?FileInfo {
     for (files) |file| {
         if (std.mem.eql(u8, file.name(), name)) {

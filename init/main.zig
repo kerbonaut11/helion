@@ -50,13 +50,8 @@ fn startup() !void {
     std.log.debug("init started\n", .{});
 
     try initrd.init();
-    const drv = try driver.spawn(initrd.findFile("tmpfs").?);
+    _ = try driver.spawn(initrd.findFile("tmpfs").?);
 
-    const root = std.fs.Dir{.handle = .{.driver_thread = drv, .id = @enumFromInt(0), .offset = 0}};
-    var file = try root.createFile("a", .{});
-    var buf: [8]u8 = undefined;
-    _ = try file.writeAt(0, "helloooo");
-    _ = try file.read(&buf);
-    std.log.debug("{s}", .{buf});
-    std.log.debug("{}", .{try file.getSize()});
+    const dev = try std.driver.virtio.Device.init(0x10008000);
+    std.log.debug("{}", .{dev.regs.device_id});
 }

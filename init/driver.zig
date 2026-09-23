@@ -1,22 +1,17 @@
 const std = @import("helion");
-const Header = std.elf.Ehdr;
-const Segment = std.elf.Phdr;
-const Section = std.elf.Shdr;
+const Elf = std.Elf;
 const mem = std.mem;
 const Thread = std.Thread;
+const virtio = std.driver.virtio;
 const FileInfo = std.initrd.FileInfo;
 const initrd = @import("initrd.zig");
 
 pub fn spawn(file: FileInfo) !Thread {
-    const header: *const Header = initrd.getFPtr(Header, file, 0);
-    if (!std.mem.eql(u8, header.e_ident[0..4], std.elf.MAGIC)) return error.BadDriver;
+    const elf = try Elf.init(initrd.getFileData(file));
+    const thread = try spawnThread(elf.header.entry);
 
-    const thread = try spawnThread(header.e_entry);
-
-    const segments = getSlice(Segment, file, header.e_phoff, header.e_phnum);
-
-    for (segments) |seg| {
-        if (seg.p_type == std.elf.PT_LOAD) try loadSegment(thread, file, seg);
+    for (elf.segments) |seg| {
+        if (seg.type == .LOAD) try loadSegment(thread, file, seg);
     }
 
     return thread;
@@ -30,19 +25,14 @@ fn spawnThread(entry: usize) !Thread {
     return Thread.initRaw(&args);
 }
 
-fn loadSegment(driver: Thread, file: FileInfo, segment: Segment) !void {
-    const flags: std.elf.PF = @bitCast(segment.p_flags);
+fn loadSegment(driver: Thread, file: FileInfo, segment: Elf.Segment) !void {
+    const flags = segment.flags;
 
     try mem.sendMem(
         driver,
-        segment.p_vaddr, 
-        initrd.getFPtr(anyopaque, file, segment.p_offset),
-        std.mem.alignUp(segment.p_filesz, mem.page_size),
+        segment.vaddr, 
+        initrd.getFPtr(anyopaque, file, segment.offset),
+        std.mem.alignUp(segment.filesz, mem.page_size),
         .{.read = flags.R, .write = flags.W, .exec = flags.X},
     );
-}
-
-fn getSlice(comptime T: type, file: FileInfo, offset: usize, n: usize) []const T {
-    const ptr = initrd.getFMultiPtr(T, file, offset);
-    return ptr[0..n];
 }

@@ -1,4 +1,4 @@
-const std = @import("std");
+const std = @import("helion");
 const helion = @import("helion");
 const fs = helion.fs;
 
@@ -12,6 +12,8 @@ const File = @import("File.zig");
 const Dir = @import("Dir.zig");
 
 pub const Server = fs.Server(File, Dir);
+
+comptime {_ = std.driver;}
 
 pub fn main() !void {
     var server = try Server.init(helion.heap.gpa);
