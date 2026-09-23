@@ -32,6 +32,13 @@ pub fn do(num: Number, args: [6]usize) usize {
     };
 }
 
+const syscall_log_enabled = false;
+
+// Trace system call paramters
+fn logSyscall(comptime fmt: []const u8, args: anytype) void {
+    if (syscall_log_enabled) std.log.debug(fmt, args);
+}
+
 fn printDebug(addr: VirtAddr, len: usize) !void  {
     const buf = try UserSliceConst(u8).init(addr, len);
     for (0..buf.len()) |i| {
@@ -41,7 +48,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
 }
 
 fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
-    std.log.debug("map(addr: {x} len: 0x{x} flags: {})", .{addr, len, flags});
+    logSyscall("map(addr: {x} len: 0x{x} flags: {})", .{addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
@@ -58,7 +65,7 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
 }
 
 fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    std.log.debug("mem_share(other_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{other_thread, dest_addr, src_addr, len, flags});
+    logSyscall("mem_share(other_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{other_thread, dest_addr, src_addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
     const other_addr_space = (Thread.byId(other_thread) orelse return error.ThreadNotFound).addr_space;
@@ -96,7 +103,7 @@ fn newThread(args_addr: VirtAddr) !void {
 }
 
 fn send(receiver_id: Thread.Id) !void {
-    std.log.debug("send(receiver: {})", .{receiver_id});
+    logSyscall("send(receiver: {})", .{receiver_id});
 
     const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
 
@@ -104,13 +111,13 @@ fn send(receiver_id: Thread.Id) !void {
 }
 
 fn receive() !void {
-    std.log.debug("receive()", .{});
+    logSyscall("receive()", .{});
 
     try ipc.receive();
 }
 
 fn call(receiver_id: Thread.Id) !void {
-    std.log.debug("call(receiver: {})", .{receiver_id});
+    logSyscall("call(receiver: {})", .{receiver_id});
 
     const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
 
@@ -118,7 +125,7 @@ fn call(receiver_id: Thread.Id) !void {
 }
 
 fn reply(caller_id: Thread.Id) !void {
-    std.log.debug("reply(caller: {})", .{caller_id});
+    logSyscall("reply(caller: {})", .{caller_id});
 
     const caller = Thread.byId(caller_id) orelse return error.ThreadNotFound;
 
@@ -126,7 +133,7 @@ fn reply(caller_id: Thread.Id) !void {
 }
 
 fn yield(to: Thread.Id) !void {
-    std.log.debug("yield(to: {})", .{to});
+    logSyscall("yield(to: {})", .{to});
 
     const thread = switch (to) {
         .nil => @panic("todo"),
@@ -151,7 +158,7 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     const res = @call(.auto, f, args);
 
     _ = res catch |err| {
-        std.log.debug("syscall error: {s}", .{@errorName(err)});
+        logSyscall("syscall error: {s}", .{@errorName(err)});
     };
 
     return helion.syscall.toWord(res); 
