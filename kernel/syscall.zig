@@ -18,8 +18,11 @@ pub const Number = helion.syscall.Number;
 pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
         .print_debug => wrap(printDebug, args),
+
+        .virt_to_phys => wrap(virtToPhys, args),
         .map => wrap(map, args),
         .share_mem => wrap(shareMem, args),
+
         .self_thread => wrap(selfThread, args),
         .new_thread => wrap(newThread, args),
         .yield => wrap(yield, args),
@@ -68,7 +71,7 @@ fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, le
     logSyscall("mem_share(other_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{other_thread, dest_addr, src_addr, len, flags});
 
     const addr_space = Thread.current().addr_space;
-    const other_addr_space = (Thread.byId(other_thread) orelse return error.ThreadNotFound).addr_space;
+    const other_addr_space = (try Thread.byId(other_thread)).addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
     if (!mem.isAligned(dest_addr, mem.page_size)) return error.InvalidParam;
@@ -83,6 +86,13 @@ fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, le
     };
 
     try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
+}
+
+fn virtToPhys(thread: Thread.Id, addr: usize) !usize {
+    if (mem.isKernelAddr(addr)) return error.InvalidUserPtr;
+
+    const addr_space = (try Thread.byId(thread)).addr_space;
+    return addr_space.virtToPhys(addr);
 }
 
 fn selfThread() !Thread.Id {
@@ -105,7 +115,7 @@ fn newThread(args_addr: VirtAddr) !void {
 fn send(receiver_id: Thread.Id) !void {
     logSyscall("send(receiver: {})", .{receiver_id});
 
-    const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
+    const receiver = try Thread.byId(receiver_id);
 
     try ipc.send(receiver);
 }
@@ -119,7 +129,7 @@ fn receive() !void {
 fn call(receiver_id: Thread.Id) !void {
     logSyscall("call(receiver: {})", .{receiver_id});
 
-    const receiver = Thread.byId(receiver_id) orelse return error.ThreadNotFound;
+    const receiver = try Thread.byId(receiver_id);
 
     try ipc.call(receiver);
 }
@@ -127,7 +137,7 @@ fn call(receiver_id: Thread.Id) !void {
 fn reply(caller_id: Thread.Id) !void {
     logSyscall("reply(caller: {})", .{caller_id});
 
-    const caller = Thread.byId(caller_id) orelse return error.ThreadNotFound;
+    const caller = try Thread.byId(caller_id);
 
     try ipc.reply(caller);
 }
@@ -137,7 +147,7 @@ fn yield(to: Thread.Id) !void {
 
     const thread = switch (to) {
         .nil => @panic("todo"),
-        else => Thread.byId(to) orelse return error.ThreadNotFound,
+        else => try Thread.byId(to),
     };
 
     if (!thread.pinForSwitch(.ready)) return error.NotReady;

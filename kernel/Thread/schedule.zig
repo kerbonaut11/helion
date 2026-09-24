@@ -50,11 +50,11 @@ pub fn addThread(thread: *Thread) !Thread.Id {
     return try thread_list.alloc(thread, gpa);
 }
 
-pub fn threadById(id: Thread.Id) ?*Thread {
+pub fn threadById(id: Thread.Id) !*Thread {
     lock.aquire();
     defer lock.release();
 
-    return thread_list.get(id);
+    return thread_list.get(id) orelse return error.ThreadNotFound;
 }
 
 pub fn timerInterrupt() noreturn {

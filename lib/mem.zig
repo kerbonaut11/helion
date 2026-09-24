@@ -81,6 +81,12 @@ pub fn takeMem(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: 
     return syscall.do(ShareMemError!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
+pub const VirtToPhysError = error {ThreadNotFound, InvalidUserPtr};
+
+pub fn virtToPhys(addr: *anyopaque) !usize {
+    return syscall.do(VirtToPhysError!void, .virt_to_phys, .{Thread.self(), addr});
+}
+
 var mmap_start: usize = 8*gib;
 
 /// Reserve region in virtual memory

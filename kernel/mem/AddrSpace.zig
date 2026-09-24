@@ -77,3 +77,15 @@ pub fn shareMap(dest_addr_space: *AddrSpace, src_addr_space: *AddrSpace, dest_ad
         dest_addr, src_addr, len, flags
     );
 }
+
+/// Convert virtual to physical address
+/// addr can be unaligned
+pub fn virtToPhys(addr_space: *AddrSpace, addr: usize) !mem.PhysAddr {
+    debug.assert(!mem.isKernelAddr(addr));
+
+    addr_space.lock.aquire();
+    defer addr_space.lock.release();
+
+    const paddr, _ = paging.virtToPhys(addr_space.root_table, addr) orelse return error.InvalidUserPtr;
+    return paddr;
+}

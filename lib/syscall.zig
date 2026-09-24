@@ -4,6 +4,8 @@ const arch = std.arch;
 
 pub const Number = enum(usize) {
     print_debug,
+
+    virt_to_phys,
     map,
     share_mem,
 

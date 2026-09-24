@@ -114,6 +114,7 @@ pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
 }
 
 /// Convert virtual to physical address based on mapping from root 
+/// addr can be unaligned
 pub fn virtToPhys(root: Table, addr: VirtAddr) ?struct{PhysAddr, Flags} {
     var table = root;
     var level: u2 = root_level;
