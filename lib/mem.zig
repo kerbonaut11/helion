@@ -18,6 +18,14 @@ pub fn alignDown(addr: usize, @"align": usize) usize {
     return std_mem.alignBackward(usize, addr, @"align");
 }
 
+pub fn alignToPage(addr: usize) usize {
+    return std_mem.alignBackward(usize, addr, page_size);
+}
+
+pub fn alignToNextPage(addr: usize) usize {
+    return std_mem.alignForward(usize, addr, page_size);
+}
+
 // Conver pointer to usize or return usize
 pub fn addrToInt(x: anytype) usize {
     return if (@typeInfo(@TypeOf(x)) == .pointer) @intFromPtr(x) else x;
@@ -26,6 +34,11 @@ pub fn addrToInt(x: anytype) usize {
 pub fn isAligned(addr: anytype, @"align": usize) bool {
     return addrToInt(addr) % @"align" == 0;
 }
+
+pub fn isPageAligned(addr: anytype) bool {
+    return isAligned(addr, page_size);
+}
+
 
 
 pub const kib = 1024;
@@ -92,6 +105,6 @@ var mmap_start: usize = 8*gib;
 /// Reserve region in virtual memory
 pub fn reserveRegion(size: usize) !*align(page_size) anyopaque {
     const addr = mmap_start;
-    mmap_start += std.mem.alignUp(size, page_size);
+    mmap_start += alignToNextPage(size);
     return @ptrFromInt(addr);
 }

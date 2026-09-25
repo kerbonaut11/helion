@@ -51,7 +51,7 @@ pub fn imageSize() usize {
 }
 
 pub fn initrdPhysAddr() usize {
-    return kernel_paddr + alignUp(symbolAddr("kernel_end") - symbolAddr("kernel_start"), page_size);
+    return kernel_paddr + alignToNextPage(symbolAddr("kernel_end") - symbolAddr("kernel_start"));
 }
 
 pub fn isKernelAddr(ptr: anytype) bool {
@@ -102,8 +102,11 @@ pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
 
 pub const alignUp = helion.mem.alignUp;
 pub const alignDown = helion.mem.alignDown;
-pub const addrToInt = helion.mem.addrToInt;
+pub const alignToPage = helion.mem.alignToPage;
+pub const alignToNextPage = helion.mem.alignToNextPage;
 pub const isAligned = helion.mem.isAligned;
+pub const isPageAligned = helion.mem.isPageAligned;
+pub const addrToInt = helion.mem.addrToInt;
 
 pub const kernel_stacks_start = 0xffff830000000000;
 // address where the next kernel stack will be allocated

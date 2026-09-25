@@ -56,8 +56,8 @@ fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
     const addr_space = Thread.current().addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
-    if (!mem.isAligned(addr, mem.page_size)) return error.InvalidParam;
-    if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
+    if (!mem.isPageAligned(addr)) return error.InvalidParam;
+    if (!mem.isPageAligned(len)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(addr, len);
 
     if (flags.fixed_phys) {
@@ -74,9 +74,9 @@ fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, le
     const other_addr_space = (try Thread.byId(other_thread)).addr_space;
     const page_flags = paging.Flags.formMapFlags(flags);
 
-    if (!mem.isAligned(dest_addr, mem.page_size)) return error.InvalidParam;
-    if (!mem.isAligned(src_addr, mem.page_size)) return error.InvalidParam;
-    if (!mem.isAligned(len, mem.page_size)) return error.InvalidParam;
+    if (!mem.isPageAligned(dest_addr)) return error.InvalidParam;
+    if (!mem.isPageAligned(src_addr)) return error.InvalidParam;
+    if (!mem.isPageAligned(len)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(dest_addr, len);
     try mem.user.verifyInUserMemory(src_addr, len);
 

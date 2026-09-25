@@ -100,8 +100,8 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
     fn map(server: *@This(), caller: Thread, file_id: fs.Handle.Id, msg: fs.Message.Map) fs.MapError!void {
         const file = try server.getFile(file_id);
 
-        if (!mem.isAligned(msg.addr, mem.page_size)) return error.InvalidParam;
-        if (!mem.isAligned(msg.offset, mem.page_size)) return error.InvalidParam;
+        if (!mem.isPageAligned(msg.addr)) return error.InvalidParam;
+        if (!mem.isPageAligned(msg.offset)) return error.InvalidParam;
         
         try file.map(caller, msg.addr, msg.len, msg.offset, msg.options);
     }
@@ -145,8 +145,8 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
 
     fn mapCallerSlice(server: *@This(), caller: Thread, addr: usize, len: usize) ![]u8 {
         // TODO: size check
-        const page_addr = std.mem.alignDown(addr, mem.page_size);
-        const end_page= std.mem.alignUp(addr+len, mem.page_size);
+        const page_addr = std.mem.alignToPage(addr);
+        const end_page = std.mem.alignToNextPage(addr+len);
 
         mem.takeMem(
             caller,

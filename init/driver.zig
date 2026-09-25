@@ -32,7 +32,7 @@ fn loadSegment(driver: Thread, file: FileInfo, segment: Elf.Segment) !void {
         driver,
         segment.vaddr, 
         initrd.getFPtr(anyopaque, file, segment.offset),
-        std.mem.alignUp(segment.filesz, mem.page_size),
+        std.mem.alignToNextPage(segment.filesz),
         .{.read = flags.R, .write = flags.W, .exec = flags.X},
     );
 }
