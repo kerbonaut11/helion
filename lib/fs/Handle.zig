@@ -59,7 +59,7 @@ pub fn writeAt(file: Handle, offset: u64, buf: []const u8) !usize {
     return file.call(fs.WriteError!usize, msg);
 }
 
-pub fn map(file: Handle, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !void {
+pub fn mapFixed(file: Handle, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !void {
     const msg = Message.Map{
         .addr = @intFromPtr(addr),
         .len = len,

@@ -103,7 +103,7 @@ const page_allocator = struct {
         if (free_list.pop()) |page| return page;
 
         const page = &end_page[0];
-        try std.mem.map(@ptrCast(page), page.len, .{});
+        try std.mem.mapFixed(@ptrCast(page), page.len, .{});
         end_page += 1;
         return page;
     }

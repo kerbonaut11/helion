@@ -13,7 +13,7 @@ const map_addr = 0x1_0000_0000;
 const map_size = 16*1024*1024;
 
 pub fn init() !void {
-    try mem.mapTo(@ptrCast(header), initrd_paddr, map_size, .{.write = false});
+    try mem.mapFixedTo(@ptrCast(header), initrd_paddr, map_size, .{.write = false});
     if (!std.mem.eql(u8, &header.magic, &Header.magic_val)) return error.InvalidInitrd;
 
     files.ptr = getMultiPtr(FileInfo, @sizeOf(Header));

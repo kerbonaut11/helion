@@ -21,8 +21,8 @@ pub fn writeAt(file: File, offset: u64, buf: []const u8) !usize {
     return file.handle.writeAt(offset, buf);
 }
 
-pub fn map(file: File, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !usize {
-    return file.handle.map(addr, len, offset, options);
+pub fn mapFixed(file: File, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !usize {
+    return file.handle.mapFixed(addr, len, offset, options);
 }
 
 pub fn getSize(file: File) !u64 {

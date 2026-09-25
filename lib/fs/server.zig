@@ -148,7 +148,7 @@ pub fn Server(comptime File: type, comptime Dir: type) type { return struct {
         const page_addr = std.mem.alignToPage(addr);
         const end_page = std.mem.alignToNextPage(addr+len);
 
-        mem.takeMem(
+        mem.takeMemFixed(
             caller,
             server.map_addr,
             page_addr,

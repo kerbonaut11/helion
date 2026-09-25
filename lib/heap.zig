@@ -182,7 +182,7 @@ fn brk(addr: usize) usize {
 
     if (addr == 0) return heap_end;
 
-    mem.map(@ptrFromInt(heap_end), addr-heap_end, .{}) catch return heap_end;
+    mem.mapFixed(@ptrFromInt(heap_end), addr-heap_end, .{}) catch return heap_end;
 
     heap_end = addr;
     return heap_end;
