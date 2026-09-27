@@ -7,6 +7,8 @@ pub const eql = std_mem.eql;
 pub const asBytes = std_mem.asBytes;
 pub const indexOfScalar = std_mem.indexOfScalar;
 pub const splitScalar = std_mem.splitScalar;
+pub const zeroes = std_mem.zeroes;
+pub const reverseIterator = std_mem.reverseIterator;
 pub const Alignment = std_mem.Alignment;
 pub const Allocator = std_mem.Allocator;
 
@@ -113,8 +115,9 @@ pub fn takeMemFixed(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, 
     return syscall.do(ShareMemError!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
-pub fn virtToPhys(addr: *anyopaque) !usize {
-    return syscall.do(VirtToPhysError!void, .virt_to_phys, .{Thread.self(), addr});
+pub fn virtToPhys(addr: *anyopaque) usize {
+    return syscall.do(VirtToPhysError!usize, .virt_to_phys, .{Thread.self(), addr}) 
+        catch std.debug.panic("can't convert invalid ptr {*}", .{addr});
 }
 
 var mmap_start: usize = 8*gib;

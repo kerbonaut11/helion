@@ -61,5 +61,5 @@ pub fn trySpawnVirtio(device: virtio.Device) !void {
 
     const driver = try spawn(driver_file);
 
-    try std.ipc.send(driver, device.addr);
+    try device.send(driver);
 }

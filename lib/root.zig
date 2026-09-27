@@ -27,6 +27,7 @@ pub const meta = zig_std.meta;
 pub const ArrayList = zig_std.ArrayList;
 pub const HashMap = zig_std.HashMapUnmanaged;
 pub const StringHashMap = zig_std.StringHashMapUnmanaged;
+pub const bit_set = zig_std.bit_set;
 
 pub const Io = struct {
     pub const Writer = zig_std.Io.Writer;

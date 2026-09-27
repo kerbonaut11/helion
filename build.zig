@@ -172,9 +172,11 @@ fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
     });
 
     cmd.addArg("-drive");
-    cmd.addPrefixedFileArg("if=none,id=d0,file=", image);
+    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", image);
 
     cmd.addArgs(&.{"-device", "virtio-blk-device,drive=d0"});
+    cmd.addArgs(&.{"-device", "virtio-gpu-device"});
+    cmd.addArgs(&.{"-global", "virtio-mmio.force-legacy=false"});
 
     cmd.addArg("-kernel");
     cmd.addFileArg(image);
