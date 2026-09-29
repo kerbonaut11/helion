@@ -1,6 +1,4 @@
 const std = @import("helion");
-const arch = std.arch;
-
 
 pub const Number = enum(usize) {
     print_debug,
@@ -23,7 +21,7 @@ pub const Number = enum(usize) {
 
 pub inline fn do(comptime T: type, num: Number, args: anytype) T {
     const num_args = @typeInfo(@TypeOf(args)).@"struct".fields.len;
-    const func = @field(arch, std.fmt.comptimePrint("syscall{}", .{num_args}));
+    const func = @field(std.arch_impl, std.fmt.comptimePrint("syscall{}", .{num_args}));
 
     var raw_args: std.meta.ArgsTuple(@TypeOf(func)) = undefined;
     raw_args[0] = @intFromEnum(num);

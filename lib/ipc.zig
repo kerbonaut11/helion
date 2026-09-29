@@ -1,10 +1,10 @@
 const std = @import("helion");
 const Thread = std.Thread;
-const arch = std.arch;
 const syscall = std.syscall;
+const ipc = std.arch_impl.ipc;
 
 pub fn send(receiver: Thread, message: anytype) !void {
-    return syscall.fromWord(syscall.Error!void, arch.ipc(
+    return syscall.fromWord(syscall.Error!void, ipc(
         .send,
         receiver,
         @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
@@ -14,7 +14,7 @@ pub fn send(receiver: Thread, message: anytype) !void {
 
 pub fn call(comptime R: type, receiver: Thread, message: anytype) !R {
     var out: R = undefined;
-    try syscall.fromWord(syscall.Error!void, arch.ipc(
+    try syscall.fromWord(syscall.Error!void, ipc(
         .call,
         receiver,
         @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
@@ -24,7 +24,7 @@ pub fn call(comptime R: type, receiver: Thread, message: anytype) !R {
 }
 
 pub fn reply(receiver: Thread, message: anytype) !void {
-    return syscall.fromWord(syscall.Error!void, arch.ipc(
+    return syscall.fromWord(syscall.Error!void, ipc(
         .reply,
         receiver,
         @divExact(@sizeOf(@TypeOf(message)), @sizeOf(usize)), @ptrCast(&message),
@@ -34,7 +34,7 @@ pub fn reply(receiver: Thread, message: anytype) !void {
 
 pub fn receive(comptime T: type) struct{Thread, T} {
     var out: T = undefined;
-    const res = syscall.fromWord(Thread, arch.ipc(
+    const res = syscall.fromWord(Thread, ipc(
         .receive,
         undefined,
         0, undefined,

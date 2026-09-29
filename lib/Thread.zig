@@ -1,7 +1,5 @@
-const std = @import("std");
-const helion = @import("helion");
-const syscall = helion.syscall;
-const AddrSpace = helion.mem.AddrSpace;
+const std = @import("helion");
+const syscall = std.syscall;
 const Thread = @This();
 
 pub const Id = enum(u32) {
@@ -36,6 +34,63 @@ pub fn initRaw(args: *NewArgs) !Thread {
     try syscall.do(syscall.Error!void, .new_thread, .{args});
     return .{.id = args.thread_id};
 }
+
+const SpawnOptions = struct {
+    stack_size: usize = std.mem.mib * 2,
+};
+
+pub fn spawn(comptime entry: anytype, args: std.meta.ArgsTuple(@TypeOf(entry)), options: SpawnOptions) !Thread {
+    const wrapped_entry = struct {
+        fn f(args_ptr: *const anyopaque) void {
+            const args_tuple = @as(*std.meta.ArgsTuple(@TypeOf(entry)), @ptrCast(@alignCast(args_ptr))).*;
+            @call(.auto, entry, args_tuple);
+        }
+    }.f;
+
+    return spawnRaw(&wrapped_entry, @ptrCast(&args), options);
+}
+
+fn spawnRaw(entry: *const fn(*const anyopaque) void, args: *const anyopaque, options: SpawnOptions) !Thread {
+    const stack = try std.mem.map(options.stack_size, .{});
+
+    new_thread_storage = .{
+        .stack_top = @intFromPtr(stack) + options.stack_size,
+        .entry = @ptrCast(entry),
+        .args = args,
+    };
+
+    var spawn_args = NewArgs{
+        .entry = @intFromPtr(&threadEntry),
+        .new_address_space = false,
+    };
+
+    return Thread.initRaw(&spawn_args);
+}
+
+fn threadEntry() callconv(.naked) noreturn {
+    switch (std.arch) {
+        .riscv => asm volatile (
+            "call threadStart"
+            :: [sp] "{sp}" (new_thread_storage.stack_top),
+        ),
+    }
+}
+
+export fn threadStart() void {
+    const entry: *const fn (*const anyopaque) void = @alignCast(@ptrCast(new_thread_storage.entry));
+    entry(new_thread_storage.args);
+    while (true) {}
+}
+
+// TODO: lock
+/// Used to pass stack,entry and args to new threads
+export var new_thread_storage: extern struct {
+    // keep first field
+    stack_top: usize,
+    // *const fn (*anyopaque) not allowed in extern struct
+    entry: *const anyopaque,
+    args: *const anyopaque,
+} = undefined;
 
 
 pub fn yield() void {

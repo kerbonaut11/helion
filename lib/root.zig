@@ -1,11 +1,6 @@
 const builtin = @import("builtin");
 const std = @import("std");
 
-pub const arch = switch (builtin.cpu.arch) {
-    .riscv64 => @import("riscv.zig"),
-    else => struct {},
-};
-
 pub const zig_std = @import("std");
 
 pub const initrd = @import("initrd.zig");
@@ -28,6 +23,14 @@ pub const ArrayList = zig_std.ArrayList;
 pub const HashMap = zig_std.HashMapUnmanaged;
 pub const StringHashMap = zig_std.StringHashMapUnmanaged;
 pub const bit_set = zig_std.bit_set;
+pub const riscv = @import("riscv.zig");
+pub const arch: enum{riscv} = switch (@import("builtin").cpu.arch) {
+    .riscv64 => .riscv,
+    else => unreachable,
+};
+pub const arch_impl = switch (arch) {
+    .riscv => riscv,
+};
 
 pub const Io = struct {
     pub const Writer = zig_std.Io.Writer;
