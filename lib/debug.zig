@@ -54,6 +54,6 @@ pub fn panicFn(msg: []const u8, return_addr: ?usize) noreturn {
     while (true) {}
 }
 
-pub const asssert = @import("std").debug.assert;
+pub const assert = @import("std").debug.assert;
 pub const panic = @import("std").debug.panic;
 pub const default_panic = @import("std").debug.FullPanic(panicFn);

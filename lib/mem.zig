@@ -77,7 +77,7 @@ pub fn map(len: usize, flags: MapFlags) MapError!*align(page_size) anyopaque {
 }
 
 pub fn mapFixed(addr: *const anyopaque, len: usize, flags: MapFlags) MapError!void {
-    std.debug.asssert(!flags.fixed_phys);
+    std.debug.assert(!flags.fixed_phys);
     return syscall.do(MapError!void, .map, .{addr, len, flags});
 }
 

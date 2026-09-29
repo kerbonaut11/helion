@@ -42,15 +42,27 @@ const SpawnOptions = struct {
 pub fn spawn(comptime entry: anytype, args: std.meta.ArgsTuple(@TypeOf(entry)), options: SpawnOptions) !Thread {
     const wrapped_entry = struct {
         fn f(args_ptr: *const anyopaque) void {
-            const args_tuple = @as(*std.meta.ArgsTuple(@TypeOf(entry)), @ptrCast(@alignCast(args_ptr))).*;
+            const args_tuple = @as(*const std.meta.ArgsTuple(@TypeOf(entry)), @ptrCast(@alignCast(args_ptr))).*;
+
+            thread_spawn_lock.release();
+
             @call(.auto, entry, args_tuple);
         }
     }.f;
 
-    return spawnRaw(&wrapped_entry, @ptrCast(&args), options);
+    const new = try spawnRaw(&wrapped_entry, @ptrCast(&args), options);
+
+    // make sure args doesnt go out of scope
+    while (thread_spawn_lock.locked.load(.monotonic)) {
+        yieldTo(new) catch {};
+    }
+
+    return new;
 }
 
 fn spawnRaw(entry: *const fn(*const anyopaque) void, args: *const anyopaque, options: SpawnOptions) !Thread {
+    thread_spawn_lock.aquire();
+
     const stack = try std.mem.map(options.stack_size, .{});
 
     new_thread_storage = .{
@@ -82,7 +94,7 @@ export fn threadStart() void {
     while (true) {}
 }
 
-// TODO: lock
+var thread_spawn_lock = std.Mutex{};
 /// Used to pass stack,entry and args to new threads
 export var new_thread_storage: extern struct {
     // keep first field
@@ -97,8 +109,10 @@ pub fn yield() void {
     _ = yieldTo(.nil);
 }
 
-pub fn yieldTo(thread: Thread) isize {
-    return syscall.do(isize, .yield, .{thread});
+const YieldToError = error{ThreadNotFound};
+
+pub fn yieldTo(thread: Thread) !void {
+    return syscall.do(YieldToError!void, .yield, .{thread});
 }
 
 /// Thread handle of caller
