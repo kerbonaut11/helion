@@ -41,6 +41,7 @@ pub const OpenError = error{
     IsDir,
     FileNotFound,
     OutOfMemory,
+    ReadOnlyFs,
 };
 
 pub const WriteError = error{BadFile};

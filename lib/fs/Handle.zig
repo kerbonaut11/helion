@@ -11,7 +11,7 @@ pub const Id = enum(u32) {
     _,
 };
 
-offset: u64,
+offset: u64 = 0,
 driver_thread: Thread,
 id: Id,
 

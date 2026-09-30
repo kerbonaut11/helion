@@ -13,7 +13,7 @@ pub const Id = enum(u32) {
 
 id: Id,
 
-pub const nil = Thread{.id = -1};
+pub const nil = Thread{.id = .nil};
 
 pub fn format(t: Thread, writer: *std.Io.Writer) std.Io.Writer.Error!void {
     try writer.print("{f}", .{t.id});

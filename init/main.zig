@@ -50,6 +50,8 @@ fn startup() !void {
     std.log.debug("init started\n", .{});
 
     try initrd.init();
+    try initrd.spawnFsDriver();
+
     _ = try driver.spawn(initrd.findFile("tmpfs").?);
 
     // TODO dont hard code

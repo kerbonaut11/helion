@@ -68,9 +68,10 @@ pub fn shareMap(dest_addr_space: *AddrSpace, src_addr_space: *AddrSpace, dest_ad
     debug.assert(!mem.isKernelAddr(dest_addr));
 
     dest_addr_space.lock.aquire();
-    src_addr_space.lock.aquire();
     defer dest_addr_space.lock.release();
-    defer src_addr_space.lock.release();
+
+    if (dest_addr_space != src_addr_space) src_addr_space.lock.aquire();
+    defer if (dest_addr_space != src_addr_space) src_addr_space.lock.release();
 
     try paging.map.rawMirror(
         dest_addr_space.root_table, src_addr_space.root_table,
