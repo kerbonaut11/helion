@@ -43,7 +43,13 @@ fn getStr(strtab: []const u8, offset: u32) ![:0]const u8 {
     return slice[0..len :0];
 }
 
-pub fn init(data: []align(mem.page_size) const u8) LoadError!Elf {
+pub fn initFile(file: std.fs.File) !Elf {
+    const file_size = try file.getSize();
+    const data_ptr = try file.map(file_size, 0, .{.exec = true});
+    return try std.Elf.initBuffer(@as([*]align(mem.page_size) u8, @ptrCast(data_ptr))[0..file_size]);
+}
+
+pub fn initBuffer(data: []align(mem.page_size) const u8) LoadError!Elf {
     var elf: Elf = undefined;
 
     elf.data = data;

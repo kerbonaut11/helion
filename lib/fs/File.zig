@@ -21,8 +21,14 @@ pub fn writeAt(file: File, offset: u64, buf: []const u8) !usize {
     return file.handle.writeAt(offset, buf);
 }
 
-pub fn mapFixed(file: File, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !usize {
+pub fn mapFixed(file: File, addr: *anyopaque, len: usize, offset: usize, options: fs.MapOptions) !void {
     return file.handle.mapFixed(addr, len, offset, options);
+}
+
+pub fn map(file: File, len: usize, offset: usize, options: fs.MapOptions) !*align(std.mem.page_size) anyopaque {
+    const addr = try std.mem.reserveRegion(len);
+    try file.handle.mapFixed(addr, len, offset, options);
+    return addr;
 }
 
 pub fn getSize(file: File) !u64 {

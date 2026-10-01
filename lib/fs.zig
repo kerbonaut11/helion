@@ -50,7 +50,7 @@ pub const ReadError = error{BadFile};
 pub const MapError = error{
     BadFile,
     InvalidParam,
-} || std.mem.ShareMemError;
+} || std.mem.ShareError;
 
 pub const GetSizeError = error{BadFile};
 

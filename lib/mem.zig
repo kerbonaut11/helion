@@ -65,8 +65,8 @@ pub const MapFlags = packed struct(usize) {
     _pad: u58 = 0,
 };
 
-pub const MapError = error {OutOfMemory, InvalidUserPtr};
-pub const ShareMemError = MapError || error {ThreadNotFound};
+pub const MapError = error {OutOfMemory, InvalidUserPtr, InvalidParam};
+pub const ShareError = MapError || error {ThreadNotFound};
 pub const VirtToPhysError = error {ThreadNotFound, InvalidUserPtr};
 
 pub fn map(len: usize, flags: MapFlags) MapError!*align(page_size) anyopaque {
@@ -95,24 +95,24 @@ pub fn mapFixedTo(addr: *const anyopaque, phys_addr: usize, len: usize, flags: M
 }
 
 /// Maps memory in other addrspace at 'dest_addr' to same memory in current addrspace at 'src_addr'
-pub fn sendMem(dest_thread: Thread, dest_addr: usize, src_addr: *const anyopaque, len: usize, flags: MapFlags) ShareMemError!void {
+pub fn send(dest_thread: Thread, dest_addr: usize, src_addr: *const anyopaque, len: usize, flags: MapFlags) ShareError!void {
     var fixed_flags = flags;
     fixed_flags.mem_share_dir = .send;
-    return syscall.do(ShareMemError!void, .share_mem, .{dest_thread, dest_addr, src_addr, len, fixed_flags});
+    return syscall.do(ShareError!void, .share_mem, .{dest_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
-pub fn takeMe(src_thread: Thread, src_addr: usize, len: usize, flags: MapFlags) ShareMemError!void {
+pub fn take(src_thread: Thread, src_addr: usize, len: usize, flags: MapFlags) ShareError!void {
     // TODO use AVL tree
     const dest_addr = try reserveRegion(len);
-    try takeMemFixed(src_thread, dest_addr, src_addr, len, flags);
+    try takeFixed(src_thread, dest_addr, src_addr, len, flags);
     return dest_addr;
 }
 
 /// Maps memory in current addrspace at 'dest_addr' to same memory in other addrspace at 'src_addr'
-pub fn takeMemFixed(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: usize, flags: MapFlags) ShareMemError!void {
+pub fn takeFixed(src_thread: Thread, dest_addr: *anyopaque, src_addr: usize, len: usize, flags: MapFlags) ShareError!void {
     var fixed_flags = flags;
     fixed_flags.mem_share_dir = .take;
-    return syscall.do(ShareMemError!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
+    return syscall.do(ShareError!void, .share_mem, .{src_thread, dest_addr, src_addr, len, fixed_flags});
 }
 
 pub fn virtToPhys(addr: *anyopaque) usize {

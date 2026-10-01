@@ -42,17 +42,18 @@ export fn _start() linksection(".text.start") callconv(.naked) noreturn {
 }
 
 export fn main() noreturn {
-    startup() catch unreachable;
+    startup() catch |err| {
+        std.log.debug("init failed: {}", .{err});
+    };
     while (true) {}
 }
 
 fn startup() !void {
-    std.log.debug("init started\n", .{});
+    std.log.debug("init started", .{});
 
     try initrd.init();
-    try initrd.spawnFsDriver();
 
-    _ = try driver.spawn(initrd.findFile("tmpfs").?);
+    _ = try driver.spawn("tmpfs");
 
     // TODO dont hard code
     driver.spawnVirtio(0x10008000);

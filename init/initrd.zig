@@ -20,9 +20,8 @@ pub fn init() !void {
     files.ptr = getMultiPtr(FileInfo, @sizeOf(Header));
     files.len = header.num_files;
 
-    for (files) |file| {
-        std.log.debug("file: {s}", .{file.name()});
-    }
+    try spawnFsDriver();
+    fs.Dir.cwd = root_dir;
 }
 
 /// returns pointer to data in initrd
@@ -92,11 +91,11 @@ const File = struct {
     pub fn map(file: *File, caller: std.Thread, addr: usize, len: usize, offset: u64, flags: fs.MapOptions) fs.MapError!void {
         const src_addr = map_addr + file.info.data_offset + offset;
 
-        try std.mem.sendMem(
+        try std.mem.send(
             caller, 
             addr,
             @ptrFromInt(src_addr),
-            len,
+            std.mem.alignToNextPage(len),
             flags.toMapFlags(),
         );
     }

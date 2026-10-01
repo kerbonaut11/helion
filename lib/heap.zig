@@ -1,6 +1,8 @@
 const std = @import("helion");
 const mem = std.mem;
 
+pub const FixedBufferAllocator = @import("std").heap.FixedBufferAllocator;
+
 const BrkAllocator = @This();
 const builtin = @import("builtin");
 

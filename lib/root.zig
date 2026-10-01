@@ -14,6 +14,7 @@ pub const fs = @import("fs.zig");
 pub const heap = @import("heap.zig");
 pub const Elf = @import("Elf.zig");
 pub const HandleList = @import("HandleList.zig").HandleList;
+pub const process = @import("process.zig");
 pub const log = zig_std.log;
 pub const Options = zig_std.Options;
 pub const fmt = zig_std.fmt;

@@ -30,3 +30,5 @@ pub fn driverRoot(thread: std.Thread) Dir {
         .id = @enumFromInt(0)
     }};
 }
+
+pub var cwd: Dir = undefined;

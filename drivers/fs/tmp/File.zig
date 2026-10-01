@@ -76,7 +76,7 @@ pub fn map(file: *File, caller: std.Thread, addr: usize, len: usize, offset: u64
 
     for (0..num_pages) |i| {
         const page = file.data.items[start_page+i];
-        try mem.sendMem(
+        try mem.send(
             caller,
             addr+i*mem.page_size,
             @ptrCast(page),
