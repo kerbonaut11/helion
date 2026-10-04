@@ -10,6 +10,7 @@ pub const arch: enum{riscv} = switch (@import("builtin").cpu.arch) {
     else => unreachable,
 };
 pub const riscv = @import("riscv.zig");
+pub const io = @import("io.zig");
 pub const mem = @import("mem.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
