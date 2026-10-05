@@ -11,9 +11,10 @@ pub const huge_page_size = paging.huge_page_size;
 
 pub const kernel_start_abs = 0xffffffffc0000000;
 pub const phys_mirror_start = 0xffff800000000000;
-pub const mmio_start = 0xffff810000000000;
+pub const mmio_start = 0xffff808000000000;
 
 pub const phys = @import("mem/phys.zig");
+pub const Page = @import("mem/Page.zig");
 
 pub const allocPage = phys.allocPage;
 pub const freePage = phys.freePage;

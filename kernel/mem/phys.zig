@@ -5,40 +5,47 @@ const debug = kernel.debug;
 const dtb = kernel.dtb;
 const Mutex = kernel.sync.Mutex;
 const PhysAddr = kernel.mem.PhysAddr;
+const Page = kernel.mem.Page;
 
 const max_regions = 64;
 var regions_buf: [max_regions]Region = undefined;
-var regions: []Region = &.{};
+pub var regions: []Region = &.{};
 
 /// Usable region of physical memory
 /// size and length are huge-page-aligned
 pub const Region = struct {
+    pub const Idx = u8;
+
     lock: Mutex = .{},
-    free_pages: std.DynamicBitSetUnmanaged,
 
     addr: PhysAddr,
     size: usize,
 
-    pub fn init(unaligned_addr: PhysAddr, unaligned_size: usize) Region {
+    /// index of first free page
+    free_head: ?u32,
+    pages: []Page,
+
+    pub fn init(unaligned_addr: PhysAddr, unaligned_size: usize, idx: Region.Idx) Region {
         const addr = mem.alignUp(unaligned_addr, mem.huge_page_size);
         const end = mem.alignDown(unaligned_addr+unaligned_size, mem.huge_page_size);
         const size = end-addr;
 
-        const allocation_buf = mem.physToPtr([*]u8, addr)[0..size];
-        var bump_allocator = std.heap.FixedBufferAllocator.init(allocation_buf);
+        const pages = mem.physToPtr([*]Page, addr)[0..size/mem.page_size];
+        const allocation_pages = mem.alignToNextPage(pages.len * @sizeOf(Page)) / mem.page_size;
 
-        var free_pages = std.DynamicBitSetUnmanaged.initFull(bump_allocator.allocator(), size/mem.page_size) catch unreachable;
-
-        const allocation_size = std.mem.alignForward(usize, bump_allocator.end_index, mem.page_size);
-        for (0..(allocation_size/mem.page_size)) |i| {
-            free_pages.unset(i);
-        }
-
-        return .{
-            .free_pages = free_pages,
+        var region = Region {
             .addr = addr,
             .size = size,
+            .free_head = null,
+            .pages = pages,
         };
+
+        for (pages[allocation_pages..], 0..) |*page, i| {
+            page.* = .initFree(idx);
+            region.freeListAdd(@intCast(i));
+        } 
+
+        return region;
     }
 
     /// Returns wether physical address is contained in region
@@ -46,21 +53,52 @@ pub const Region = struct {
         return addr >= region.addr and addr < region.addr+region.size;
     }
 
-    pub fn allocPage(region: *Region) ?PhysAddr {
+    fn freeListAdd(region: *Region, page_idx: u32) void {
+        if (region.free_head) |old_head| {
+            region.pages[page_idx].refcount_or_next.raw = old_head;
+            region.free_head = page_idx;
+        } else {
+            region.pages[page_idx].refcount_or_next.raw = Page.nil_idx;
+            region.free_head = page_idx;
+        }
+    }
+
+    fn freeListPop(region: *Region) ?*Page {
+        const head = region.free_head orelse return null;
+        const page = &region.pages[head];
+
+        region.free_head = page.refcount_or_next.raw;
+        if (region.free_head == Page.nil_idx) region.free_head = null;
+        page.refcount_or_next.raw = 1;
+
+        return page;
+    }
+
+    fn pageIdx(region: *Region, page: *Page) u32 {
+        return @intCast(page - region.pages.ptr);
+    }
+
+    pub fn pageFromAddr(region: *Region, phys_addr: PhysAddr) *Page {
+        const idx = @divExact(phys_addr - region.phys_addr, mem.page_size);
+        return &region.pages[idx];
+    }
+
+    pub fn pageAddr(region: *Region, page: *Page) PhysAddr {
+        return region.addr + (page - region.pages.ptr) * mem.page_size;
+    }
+
+    pub fn allocPage(region: *Region) ?*Page {
         region.lock.aquire();
         defer region.lock.release();
 
-        const idx = region.free_pages.toggleFirstSet() orelse return null;
-        return region.addr + idx*mem.page_size;
+        return region.freeListPop();
     } 
 
-    fn freePage(region: *Region, addr: PhysAddr) void {
+    pub fn freePage(region: *Region, page: *Page) void {
         region.lock.aquire();
         defer region.lock.release();
 
-        const idx = @divExact(addr - region.addr, mem.page_size);
-        debug.assert(!region.free_pages.isSet(idx));
-        region.free_pages.set(idx);
+        region.freeListAdd(region.pageIdx(page));
     } 
 };
 
@@ -74,26 +112,15 @@ pub fn addRegion(addr: PhysAddr, size: usize) void {
 
     regions.ptr = &regions_buf;
     regions.len += 1;
-    regions[regions.len-1] = .init(addr, size);
+    regions[regions.len-1] = .init(addr, size, @intCast(regions.len-1));
 }
 
 pub fn allocPage() !PhysAddr {
-    for (regions) |*region| {
-        if (region.allocPage()) |addr| return addr;
-    }
-
-    return std.mem.Allocator.Error.OutOfMemory;
+    return (try Page.alloc()).physAddr();
 }
 
-pub fn freePage(addr: PhysAddr) void {
-    for (regions) |*region| {
-        if (region.contains(addr)) {
-            region.freePage(addr);
-            return;
-        }
-    }
-
-    unreachable;
+pub fn freePage() !PhysAddr {
+    return Page.fromPhys();
 }
 
 /// Removes reserved memory from free_regions and adds it to regions
