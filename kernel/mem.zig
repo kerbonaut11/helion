@@ -48,11 +48,7 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
 }
 
 pub fn imageSize() usize {
-    return physToPtr(*helion.initrd.Header, initrdPhysAddr()).image_size;
-}
-
-pub fn initrdPhysAddr() usize {
-    return kernel_paddr + alignToNextPage(symbolAddr("kernel_end") - symbolAddr("kernel_start"));
+    return symbolAddr("kernel_end") - symbolAddr("kernel_start");
 }
 
 pub fn isKernelAddr(ptr: anytype) bool {

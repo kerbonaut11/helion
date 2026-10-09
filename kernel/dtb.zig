@@ -205,6 +205,8 @@ fn parseRoot(p: *Parser) !void {
             try parseChosen(p);
         } else if (std.mem.eql(u8, name, "cpus")) {
             try parseCpus(p);
+        } else if (std.mem.eql(u8, name, "soc")) {
+            try parseSoc(p);
         } else if (std.mem.startsWith(u8, name, "memory")) {
             try parseMemory(p, &regions);
         } else {
@@ -274,7 +276,21 @@ fn parseCpu(p: *Parser) !void {
     while (try p.nextNode()) |_| try parseUnknown(p);
 }
 
+fn parseSoc(p: *Parser) !void {
+    while (try p.nextProperty()) |_| {}
 
+    while (try p.nextNode()) |name| {
+        if (std.mem.startsWith(u8, name, "virtio_mmio")) {
+            try parseVirtioMMIO(p);
+        } else {
+            try parseUnknown(p);
+        }
+    }
+}
+
+fn parseVirtioMMIO(p: *Parser) !void {
+    try parseUnknown(p);
+}
 
 /// Parse node and it's children without doing anything
 fn parseUnknown(p: *Parser) !void {

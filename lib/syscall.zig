@@ -3,9 +3,7 @@ const std = @import("helion");
 pub const Number = enum(usize) {
     print_debug,
 
-    virt_to_phys,
-    map,
-    share_mem,
+    mmap,
 
     self_thread,
     new_thread,

@@ -112,31 +112,10 @@ pub fn runInitThread() !noreturn {
     setCurrentPointer(thread);
     thread.addr_space.makeCurrent();
 
-    try thread.mapInit();
-
     thread.cpu = try Cpu.init();
     thread.state.raw = .runnig;
-    thread.regs.setResult(mem.initrdPhysAddr());
 
     arch.returnFromTrap();
-}
-
-/// Map init executable to memory
-fn mapInit(thread: *Thread) !void {
-    const Header = helion.initrd.Header;
-
-    const paddr = mem.initrdPhysAddr();
-    const header = mem.physToPtr(*const Header, paddr);
-    const vaddr = 0x10000;
-
-    try thread.addr_space.mapTo(
-        vaddr,
-        paddr + header.init_offset,
-        header.init_size,
-        .{.read = true, .write = true, .execute = true, .user = true}
-    );
-
-    thread.regs.pc = vaddr;
 }
 
 /// Atomic cas on state

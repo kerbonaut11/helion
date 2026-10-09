@@ -19,9 +19,7 @@ pub fn do(num: Number, args: [6]usize) usize {
     return switch (num) {
         .print_debug => wrap(printDebug, args),
 
-        .virt_to_phys => wrap(virtToPhys, args),
-        .map => wrap(map, args),
-        .share_mem => wrap(shareMem, args),
+        .mmap => wrap(mmap, args),
 
         .self_thread => wrap(selfThread, args),
         .new_thread => wrap(newThread, args),
@@ -86,6 +84,21 @@ fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, le
     };
 
     try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
+}
+
+fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
+    const addr_space = Thread.current().addr_space;
+    const page_flags = paging.Flags.formMapFlags(flags);
+
+    if (addr != 0) {
+        try mem.user.verifyInUserMemory(addr, len);
+        try addr_space.mapFixed(addr, addr+len, .anonymous, page_flags);
+        return addr;
+    } else {
+        return addr_space.map2(addr+len, .anonymous, page_flags);
+    }
+
+    @panic("todo: unfixed map");
 }
 
 fn virtToPhys(thread: Thread.Id, addr: usize) !usize {
