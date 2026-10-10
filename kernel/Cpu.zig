@@ -3,25 +3,52 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const Atomic = kernel.sync.Atomic;
+const Thread = kernel.Thread;
 const gpa = kernel.gpa;
 const Cpu = @This();
 
 pub const Id = struct {val: u32};
 
 id: Id,
+thread: ?*Thread,
+
+/// Temporary storage for trap handler
+scratch: [2]usize = @splat(0),
 
 /// Initialize current cpu
-pub fn init() !*Cpu {
+pub fn init() !void {
     const cpu = try gpa.create(Cpu);
     cpu.* = .{
         .id = .{.val = @intCast(list.len)},
+        .thread = null,
     };
 
     list.len += 1;
     list[list.len-1] = cpu;
 
-    return cpu;
+    setCurrentPointer(cpu);
 }
+
+/// Number of cpus
+pub fn count() usize {
+    return list.len;
+}
+
+fn setCurrentPointer(cpu: *Cpu) void {
+    switch (kernel.arch) {
+        .riscv => {
+            asm volatile ("mv tp, %[thread]" :: [thread] "r" (cpu));
+            kernel.riscv.csr.write(.sscratch, @intFromPtr(cpu));
+        }
+    }
+}
+
+pub fn current() *Cpu {
+    return switch (kernel.arch) {
+        .riscv => asm("" : [tp] "={tp}" (->*Cpu)),
+    };
+}
+
 
 const max_cpus = 64;
 var list_buf: [max_cpus]*Cpu = undefined;

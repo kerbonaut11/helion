@@ -99,6 +99,7 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
         .id = try schedule.addThread(thread),
         .state = .init(.ready),
         .active_time_stamp = schedule.getTime(),
+        .cpu = null,
     };
 
     return thread;
@@ -109,13 +110,16 @@ pub const byId = schedule.threadById;
 pub fn runInitThread() !noreturn {
     const thread = try Thread.init(null);
 
-    setCurrentPointer(thread);
+    thread.cpu = Cpu.current();
+    Cpu.current().thread = thread;
     thread.addr_space.makeCurrent();
-
-    thread.cpu = try Cpu.init();
     thread.state.raw = .runnig;
 
     arch.returnFromTrap();
+}
+
+pub fn current() *Thread {
+    return Cpu.current().thread.?;
 }
 
 /// Atomic cas on state
@@ -143,29 +147,13 @@ pub fn switchTo(new: *Thread, new_state: State) noreturn {
     debug.assertEq(new.state.swap(.runnig, .monotonic), .pinned);
 
     new.addr_space.makeCurrent();
-    setCurrentPointer(new);
+    Cpu.current().thread = new;
 
     schedule.updateSwitchTime(old, new);
 
     debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
 
     arch.returnFromTrap();
-}
-
-fn setCurrentPointer(thread: *Thread) void {
-    switch (kernel.arch) {
-        .riscv => {
-            asm volatile ("mv tp, %[thread]" :: [thread] "r" (thread));
-            riscv.csr.write(.sscratch, @intFromPtr(thread));
-        }
-    }
-}
-
-
-pub fn current() *Thread {
-    return switch (kernel.arch) {
-        .riscv => asm("" : [tp] "={tp}" (->*Thread)),
-    };
 }
 
 /// Run other pinned thread 

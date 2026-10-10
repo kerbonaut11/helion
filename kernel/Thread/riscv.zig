@@ -5,9 +5,9 @@ const Thread = kernel.Thread;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
 const syscall = kernel.syscall;
+const Cpu = kernel.Cpu;
 const debug = kernel.debug;
 
-const num_regs = 32;
 pub fn initInterrupts() void {
     csr.set(.sstatus, 1 << @bitOffsetOf(csr.Status, "access_user_memory"));
     csr.clear(.sstatus, 1 << @bitOffsetOf(csr.Status, "supervisor_interrupt_enable"));
@@ -22,11 +22,6 @@ pub const Regs = struct {
 
     const tp_idx = 4;
     const a0_idx = 10;
-
-    /// return offset of Frame.field from tp/current threadess pointer
-    inline fn fieldOffsetTP(comptime field: []const u8) usize {
-        return @offsetOf(Thread, "regs") + @offsetOf(Regs, field);
-    }
 
     pub fn init() Regs {
         return .{
@@ -56,44 +51,53 @@ pub const Regs = struct {
     }
 };
 
-/// Value of scause
+/// Offset of thread.regs.x[i]
+inline fn xregOffset(i: usize) usize {
+    return @offsetOf(Thread, "regs") + @offsetOf(Regs, "x") + i*@sizeOf(usize);
+}
 
 /// Handler for both interrupts, sycalls and exceptions.
 /// Saves registers to Thread.regs
 export fn trapHandler() align(4) callconv(.naked) void {
-    asm volatile (
-        // load tp and backup user tp
-        \\ csrrw tp, sscratch, tp
-    );
+    // code that stores ever xreg except x1 and tp
+    comptime var store_xreg_asm: []const u8 = "\n";
 
-    inline for (0..32) |i| {
+    inline for (2..32) |i| {
         if (i == Regs.tp_idx) continue;
-
-        const offset = Regs.fieldOffsetTP("x") + i*@sizeOf(usize);
-        asm volatile (
-            std.fmt.comptimePrint("sd x{}, {}(tp)", .{i, offset})
-        );
+        store_xreg_asm = store_xreg_asm ++ std.fmt.comptimePrint("sd x{}, {}(x1)\n", .{i, xregOffset(i)});
     }
 
     asm volatile (
-        // store user tp
-        \\ csrrw t0, sscratch, tp
-        \\ sd t0, %[offset](tp)
-        :: [offset] "i" (Regs.fieldOffsetTP("x") + Regs.tp_idx*@sizeOf(usize))
-    );
+        // restore pointer to current cpu
+        \\ csrrw tp, sscratch, tp
+        // load pointer to thread in x1
+        \\ sd x1, %[cpu_scratch_offset](tp)
+        \\ ld x1, %[cpu_thread_offset](tp)
 
-    asm volatile (
-        // load top of kernel stack if
-        \\ csrr t0, sstatus
-        \\ andi t0, t0, %[from_supervisor_bit]
-        \\ bnez t0, trapHandler.end
-        \\ ld sp, %[stack_end_offset](tp)
+        ++ store_xreg_asm ++
+
+        // store user tp
+        \\ csrrw x2, sscratch, tp
+        \\ sd x2, %[tp_offset](x1)
+        // store user x1
+        \\ ld x2, %[cpu_scratch_offset](tp)
+        \\ sd x2, %[x1_offset](x1)
+
+        // load top of kernel stack
+        \\ csrr x2, sstatus
+        \\ andi x2, x2, %[from_supervisor_bit]
+        \\ bnez x2, trapHandler.end
+        \\ ld sp, %[stack_end_offset](x1)
 
         // jump to inner handler
         \\ trapHandler.end:
         \\ j trapHandlerInner
         :: [stack_end_offset] "i" (@offsetOf(Thread, "kernel_stack_top")),
-           [from_supervisor_bit] "i" (1 << @bitOffsetOf(csr.Status, "trap_from_supervisor"))
+           [from_supervisor_bit] "i" (1 << @bitOffsetOf(csr.Status, "trap_from_supervisor")),
+           [cpu_thread_offset] "i" (@offsetOf(Cpu, "thread")),
+           [cpu_scratch_offset] "i" (@offsetOf(Cpu, "scratch")),
+           [x1_offset] "i" (xregOffset(1)),
+           [tp_offset] "i" (xregOffset(Regs.tp_idx)),
     );
 
 }
@@ -104,6 +108,8 @@ export fn trapHandlerInner() noreturn {
     const cause = csr.Cause.read();
     thread.regs.pc = csr.read(.sepc);
     thread.regs.status = csr.Status.read();
+
+    std.log.debug("{any}", .{thread.regs});
 
     // make pc point to next, not current, instruction
     if (cause == .ecall_from_u_mode) thread.regs.pc += 4; 
@@ -158,19 +164,15 @@ pub fn returnFromTrap() noreturn {
 
     comptime {
         for (0..32) |i| {
-            if (i == Regs.tp_idx) continue;
-
-            const offset = Regs.fieldOffsetTP("x") + i*@sizeOf(usize);
-            restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld x{}, {}(tp)\n", .{i, offset});
+            const offset = xregOffset(i);
+            restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld x{}, {}(x31)\n", .{i, offset});
         }
-
-        const tp_offset = Regs.fieldOffsetTP("x") + Regs.tp_idx*@sizeOf(usize);
-        restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld tp, {}(tp)\n", .{tp_offset});
     }
 
     asm volatile (
         restore_regs_asm ++
         \\ sret
+        :: [s] "{x31}" (Thread.current())
     );
 
     unreachable;

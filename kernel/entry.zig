@@ -3,6 +3,7 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
 const dtb = kernel.dtb;
+const Cpu = kernel.Cpu;
 const Thread = kernel.Thread;
 
 const stack_size = 2*1024*1024; // 2Mib
@@ -69,6 +70,8 @@ fn tryInit() !noreturn {
     try mem.paging.initRootEntries();
     try mem.heap.init();
     debug.testing.runTests();
+
+    try Cpu.init();
 
     try Thread.runInitThread();
 }
