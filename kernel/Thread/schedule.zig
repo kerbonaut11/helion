@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
+const trap = kernel.trap;
 const debug = kernel.debug;
 const Mutex = kernel.sync.Mutex;
 const Thread = kernel.Thread;
@@ -68,7 +69,7 @@ pub fn timerInterrupt() noreturn {
     setTimer();
 
     if (next == current) {
-        Thread.arch.returnFromTrap();
+        trap.@"return"();
     } else {
         std.log.debug("switching to {f}", .{next.id});
         next.switchTo(.ready);

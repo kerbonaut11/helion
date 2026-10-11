@@ -16,6 +16,7 @@ pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
 pub const dtb = @import("dtb.zig");
 pub const ipc = @import("ipc.zig");
+pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");
 pub const RefCount = @import("RefCount.zig");
 pub const syscall = @import("syscall.zig");

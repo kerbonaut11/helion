@@ -10,6 +10,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
+const trap = kernel.trap;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Mutex = kernel.sync.Mutex;
@@ -115,7 +116,7 @@ pub fn runInitThread() !noreturn {
     thread.addr_space.makeCurrent();
     thread.state.raw = .runnig;
 
-    arch.returnFromTrap();
+    trap.@"return"();
 }
 
 pub fn current() *Thread {
@@ -153,7 +154,7 @@ pub fn switchTo(new: *Thread, new_state: State) noreturn {
 
     debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
 
-    arch.returnFromTrap();
+    trap.@"return"();
 }
 
 /// Run other pinned thread 

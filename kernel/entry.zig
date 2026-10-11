@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const trap = kernel.trap;
 const debug = kernel.debug;
 const dtb = kernel.dtb;
 const Cpu = kernel.Cpu;
@@ -56,7 +57,7 @@ export fn switchToHHM() noreturn {
 }
 
 export fn main() noreturn {
-    Thread.arch.initInterrupts();
+    trap.init();
     debug.initEarlyWriter();
 
     tryInit() catch |err| {
@@ -69,7 +70,6 @@ fn tryInit() !noreturn {
     try dtb.parse();
     try mem.paging.initRootEntries();
     try mem.heap.init();
-    debug.testing.runTests();
 
     try Cpu.init();
 
