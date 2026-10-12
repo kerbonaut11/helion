@@ -47,7 +47,7 @@ pub const Data = extern struct {
 
 idx: u32,
 data: *volatile Data,
-free_descriptors: std.bit_set.IntegerBitSet(size),
+free_descriptors: std.bit_set.ArrayBitSet(usize, size),
 
 /// number of buffers submitted to device
 submitted_buffers: u32,

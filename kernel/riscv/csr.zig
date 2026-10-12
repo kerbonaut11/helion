@@ -36,12 +36,9 @@ const _write = write;
 pub const Cause = enum(usize) {
     pub const interrupt_bit = 1 << 63;
 
-    s_software_interrupt       = interrupt_bit|1,
-    m_software_interrupt       = interrupt_bit|3,
-    s_timer_interrupt          = interrupt_bit|5,
-    m_timer_interrupt          = interrupt_bit|7,
-    s_external_interrupt       = interrupt_bit|9,
-    m_external_interrupt       = interrupt_bit|11,
+    software_interrupt       = interrupt_bit|1,
+    timer_interrupt          = interrupt_bit|5,
+    external_interrupt       = interrupt_bit|9,
     counter_overflow_interrupt = interrupt_bit|13,
 
     instruction_addres_misalinged = 0,

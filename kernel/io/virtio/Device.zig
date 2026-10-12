@@ -2,6 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const io = kernel.io;
+const irq = kernel.trap.irq;
 const Queue = kernel.io.virtio.Queue;
 const Device = @This();
 
@@ -68,13 +69,18 @@ const magic = 0x74726976;
 const version = 2;
 
 addr: usize,
+irq_id: u32,
 regs: *volatile Registers,
 
 /// Maps device and tells the device is was found
-pub fn init(paddr: usize) !Device {
+pub fn init(paddr: usize, irq_id: irq.Id) !Device {
     const regs = io.getPtr(Device, paddr);
 
-    const device = Device{.regs = @ptrCast(regs), .addr = paddr};
+    const device = Device{
+        .addr = paddr,
+        .irq_id = irq_id,
+        .regs = @ptrCast(regs),
+    };
 
     if (device.regs.magic != magic or device.regs.version != version) return error.BadDevice;
 
@@ -105,3 +111,7 @@ pub fn startDriver(device: Device) void {
 pub fn config(device: Device, comptime T: type) *volatile T {
     return @ptrFromInt(@intFromPtr(device.regs) + 0x100);
 } 
+
+pub fn setIRQHandler(device: Device, handler: irq.Handler) !void {
+    try irq.addHandler(device.irq_id, handler);
+}

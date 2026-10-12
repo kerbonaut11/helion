@@ -4,6 +4,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const Thread = kernel.Thread;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
+const irq = kernel.trap.irq;
 const syscall = kernel.syscall;
 const Cpu = kernel.Cpu;
 const debug = kernel.debug;
@@ -66,6 +67,7 @@ export fn trapHandlerInner() noreturn {
     const thread = Thread.current();
 
     const cause = csr.Cause.read();
+    const tval = csr.read(.stval);
     thread.regs.pc = csr.read(.sepc);
     thread.regs.status = csr.Status.read();
 
@@ -77,8 +79,8 @@ export fn trapHandlerInner() noreturn {
     if (cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(cause)));
 
     if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
-        if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(csr.read(.stval))) {
-            std.debug.panic("todo: user memory fault at {x}", .{thread.regs.pc});
+        if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(tval)) {
+            std.debug.panic("todo: user memory fault at {x} (addr: {})", .{thread.regs.pc, tval});
         }
 
         // Breakpoint trap used to save registers 
@@ -101,7 +103,12 @@ export fn trapHandlerInner() noreturn {
             ret();
         },
 
-        .s_timer_interrupt => Thread.schedule.timerInterrupt(),
+        .timer_interrupt => Thread.schedule.timerInterrupt(),
+
+        .external_interrupt => {
+            irq.do();
+            ret();
+        },
 
         else => std.debug.panicExtra(
             csr.read(.sepc),
