@@ -1,11 +1,11 @@
-pub inline fn read(comptime csr: @EnumLiteral()) usize {
+pub inline fn read(comptime csr: @EnumLiteral()) CsrType(csr) {
     return asm volatile (
         "csrr %[result], " ++ @tagName(csr)
-        : [result] "=r" (->usize)
+        : [result] "=r" (->CsrType(csr))
     );
 }
 
-pub inline fn write(comptime csr: @EnumLiteral(), val: usize) void {
+pub inline fn write(comptime csr: @EnumLiteral(), val: CsrType(csr)) void {
     return asm volatile (
         "csrw " ++ @tagName(csr) ++ ", %[val]"
         :: [val] "r" (val)
@@ -29,8 +29,14 @@ pub inline fn clear(comptime csr: @EnumLiteral(), val: usize) void {
     );
 }
 
-const _read = read;
-const _write = write;
+/// Type representing csr or raw usize
+pub fn CsrType(comptime name: @EnumLiteral()) type {
+    return switch (name) {
+        .scause => Cause,
+        .sstatus => Status,
+        else => usize,
+    };
+}
 
 
 pub const Cause = enum(usize) {
@@ -61,10 +67,6 @@ pub const Cause = enum(usize) {
     hardware_error,
     _,
 
-    pub fn read() Cause {
-        return @enumFromInt(_read(.scause));
-    }
-
     pub fn isInterrupt(cause: Cause) bool {
         return @intFromEnum(cause) & interrupt_bit != 0;
     }
@@ -92,8 +94,4 @@ pub const Status = packed struct(usize) {
     user_bits: u2 = 2,
 
     _pad4: u30 = 0,
-
-    pub fn read() Status {
-        return @bitCast(_read(.sstatus));
-    }
 };

@@ -66,10 +66,10 @@ export fn trapHandler() align(4) callconv(.naked) void {
 export fn trapHandlerInner() noreturn {
     const thread = Thread.current();
 
-    const cause = csr.Cause.read();
+    const cause = csr.read(.scause);
     const tval = csr.read(.stval);
     thread.regs.pc = csr.read(.sepc);
-    thread.regs.status = csr.Status.read();
+    thread.regs.status = csr.read(.sstatus);
 
     // make pc point to next, not current, instruction
     if (cause == .ecall_from_u_mode) thread.regs.pc += 4; 
