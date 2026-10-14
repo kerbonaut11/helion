@@ -19,6 +19,7 @@ pub const ipc = @import("ipc.zig");
 pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");
 pub const RefCount = @import("RefCount.zig");
+pub const BlockDevice = @import("BlockDevice.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
 pub const AVLTree = @import("AVLTree.zig").AVLTree;

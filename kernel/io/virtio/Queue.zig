@@ -56,8 +56,6 @@ buffers: std.ArrayList(Buffer),
 /// idx of last received buffer
 last_used_idx: u16,
 
-gpa: std.mem.Allocator,
-
 pub fn init(gpa: std.mem.Allocator, device: Device, idx: u32) !Queue {
     const paddr = try mem.allocPage();
     const data = io.getPtr(Data, paddr);
@@ -79,9 +77,8 @@ pub fn init(gpa: std.mem.Allocator, device: Device, idx: u32) !Queue {
         .data = @ptrCast(data),
         .free_descriptors = .full,
         .submitted_buffers = 0,
-        .buffers = .empty,
+        .buffers = try .initCapacity(gpa, 32),
         .last_used_idx = 0,
-        .gpa = gpa,
     };
 }
 
@@ -91,7 +88,7 @@ pub const Buffer = struct {
     writeable: bool,
 };
 
-pub fn submitNonBlocking(queue: *Queue, device: Device, buffers: []const Buffer) !void {
+pub fn submit(queue: *Queue, device: Device, buffers: []const Buffer) !void {
     if (queue.free_descriptors.count() < buffers.len) return error.WouldBlock;
     if (queue.submitted_buffers >= size-1) return error.WouldBlock;
 
@@ -111,8 +108,8 @@ pub fn submitNonBlocking(queue: *Queue, device: Device, buffers: []const Buffer)
 }
 
 /// Receive buffers the device processed
-pub fn receiveNonBlocking(queue: *Queue) ![]const Buffer {
-    if (queue.last_used_idx == queue.data.used.idx) return error.WouldBlock;
+pub fn receive(queue: *Queue) ?[]const Buffer {
+    if (queue.last_used_idx == queue.data.used.idx) return null;
 
     var descriptor_idx = queue.data.used.ring[queue.last_used_idx].id;
 
@@ -121,7 +118,7 @@ pub fn receiveNonBlocking(queue: *Queue) ![]const Buffer {
     for (0..queue.data.used.ring[queue.last_used_idx].len) |_| {
         const descriptor = queue.data.descriptors[descriptor_idx];
 
-        try queue.buffers.append(queue.gpa, .{
+        queue.buffers.appendAssumeCapacity(.{
             .phys_addr = descriptor.addr,
             .len = descriptor.len,
             .writeable = descriptor.flags.writeable,

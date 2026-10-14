@@ -33,8 +33,11 @@ pub fn do() void {
 
 var handlers: std.AutoHashMapUnmanaged(Id, Handler) = .empty;
 
-pub fn callerHandler(id: Id) void {
-    const handler = handlers.get(id) orelse return;
+pub fn callHandler(id: Id) void {
+    const handler = handlers.get(id) orelse {
+        std.log.warn("no irq handler for {}", .{id});
+        return;
+    };
     handler.func(handler.data);
 }
 

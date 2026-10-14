@@ -39,6 +39,7 @@ pub fn init(base: mem.PhysAddr) !*irq.Controller {
             .vtable = &vtable,
         },
     };
+    plic.route(8, Cpu.current().id);
     return &plic.controller;
 }
 
@@ -58,7 +59,7 @@ pub fn doIrq(controller: *irq.Controller) void {
     const id = plic.ctx[ctx].claim_complete;
     if (id == 0) return;
 
-    irq.callerHandler(id);
+    irq.callHandler(id);
 
     plic.ctx[ctx].claim_complete = id;
 }
