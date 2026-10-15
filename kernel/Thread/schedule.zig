@@ -3,6 +3,7 @@ const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const trap = kernel.trap;
 const debug = kernel.debug;
+const dtb = kernel.dtb;
 const Mutex = kernel.sync.Mutex;
 const Thread = kernel.Thread;
 
@@ -11,6 +12,11 @@ var lock: Mutex = .{};
 
 var next_idx: usize = 0;
 var thread_list: @import("helion").HandleList(*Thread, Thread.Id)  = .empty;
+
+pub fn init() !void {
+    const cpus = dtb.root.getChild("cpus").?;
+    tick_freq = cpus.data.cpus.timebase_frequency;
+}
 
 /// Returns next thread the scheduler wants to run
 /// Consider current if not null

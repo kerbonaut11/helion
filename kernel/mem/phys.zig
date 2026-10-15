@@ -123,8 +123,41 @@ pub fn freePage() !PhysAddr {
     return Page.fromPhys();
 }
 
+const DtbRegion = struct {
+    start: usize,
+    end: usize,
+};
+
 /// Removes reserved memory from free_regions and adds it to regions
-pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regions: *std.ArrayList(dtb.MemRegion)) !void {
+pub fn addDTBRegions() !void {
+    var free_regions_buf: [64]DtbRegion = undefined;
+    var free_regions = std.ArrayList(DtbRegion).initBuffer(&free_regions_buf);
+
+    var root_nodes = dtb.root.iterChildren();
+    while (root_nodes.next()) |n| {
+        if (n.data != .free_mem) continue;
+
+        for (n.data.free_mem.reg) |reg| {
+            try free_regions.appendBounded(.{
+                .start = reg.addr,
+                .end = reg.addr + reg.size,
+            });
+        }
+    }
+
+    var reserved_regions_buf: [64]DtbRegion = undefined;
+    var reserved_regions = std.ArrayList(DtbRegion).initBuffer(&reserved_regions_buf);
+
+    var reserved_mem_it = (dtb.root.getChild("reserved-memory") orelse return error.BadDTB).iterChildren();
+    while (reserved_mem_it.next()) |n| {
+        for (n.data.reserved_mem.reg) |reg| {
+            try reserved_regions.appendBounded(.{
+                .start = reg.addr,
+                .end = reg.addr + reg.size,
+            });
+        }
+    }
+
     try reserved_regions.append(.failing, .{
         .start = mem.kernel_paddr,
         .end = mem.kernel_paddr + mem.imageSize(),
@@ -133,7 +166,7 @@ pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regio
     var i: usize = 0;
     while (i < free_regions.items.len) {
         defer i += 1;
-        const free: *dtb.MemRegion = &free_regions.items[i];
+        const free: *DtbRegion = &free_regions.items[i];
 
         for (reserved_regions.items) |reserved| {
             if (reserved.start <= free.start) {
@@ -141,7 +174,7 @@ pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regio
             } else if (reserved.end >= free.end) {
                 free.end = @min(free.end, reserved.start);
             } else {
-                try free_regions.append(.failing, .{
+                try free_regions.appendBounded(.{
                     .start = free.start,
                     .end = reserved.start
                 });
@@ -152,6 +185,6 @@ pub fn addDTBRegions(free_regions: *std.ArrayList(dtb.MemRegion), reserved_regio
             free.start = @min(free.start, free.end);
         }
 
-        addRegion(free.start, free.end-free.start);
+        if (free.start != free.end) addRegion(free.start, free.end-free.start);
     }
 }

@@ -68,6 +68,8 @@ export fn main() noreturn {
 
 fn tryInit() !noreturn {
     try dtb.parse();
+    try mem.phys.addDTBRegions();
+    try Thread.schedule.init();
     try mem.paging.initRootEntries();
     try mem.heap.init();
 
