@@ -3,7 +3,7 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const trap = kernel.trap;
 const debug = kernel.debug;
-const dtb = kernel.dtb;
+const device_tree = kernel.device_tree;
 const Cpu = kernel.Cpu;
 const Thread = kernel.Thread;
 
@@ -67,8 +67,8 @@ export fn main() noreturn {
 }
 
 fn tryInit() !noreturn {
-    try dtb.parse();
-    try mem.phys.addDTBRegions();
+    try device_tree.parse();
+    try mem.phys.addDeviceTreeRegions();
     try Thread.schedule.init();
     try mem.paging.initRootEntries();
     try mem.heap.init();

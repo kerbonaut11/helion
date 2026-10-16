@@ -2,7 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const debug = kernel.debug;
-const dtb = kernel.dtb;
+const device_tree = kernel.device_tree;
 const Mutex = kernel.sync.Mutex;
 const PhysAddr = kernel.mem.PhysAddr;
 const Page = kernel.mem.Page;
@@ -129,15 +129,15 @@ const DtbRegion = struct {
 };
 
 /// Removes reserved memory from free_regions and adds it to regions
-pub fn addDTBRegions() !void {
+pub fn addDeviceTreeRegions() !void {
     var free_regions_buf: [64]DtbRegion = undefined;
     var free_regions = std.ArrayList(DtbRegion).initBuffer(&free_regions_buf);
 
-    var root_nodes = dtb.root.iterChildren();
-    while (root_nodes.next()) |n| {
-        if (n.data != .free_mem) continue;
+    for (device_tree.root.children) |n| {
+        if (!n.nameEql("memory")) continue;
 
-        for (n.data.free_mem.reg) |reg| {
+        var regs = n.getReg();
+        while (regs.next()) |reg| {
             try free_regions.appendBounded(.{
                 .start = reg.addr,
                 .end = reg.addr + reg.size,
@@ -148,9 +148,9 @@ pub fn addDTBRegions() !void {
     var reserved_regions_buf: [64]DtbRegion = undefined;
     var reserved_regions = std.ArrayList(DtbRegion).initBuffer(&reserved_regions_buf);
 
-    var reserved_mem_it = (dtb.root.getChild("reserved-memory") orelse return error.BadDTB).iterChildren();
-    while (reserved_mem_it.next()) |n| {
-        for (n.data.reserved_mem.reg) |reg| {
+    for ((device_tree.root.getChild("reserved-memory") orelse return error.BadDTB).children) |n| {
+        var regs = n.getReg();
+        while (regs.next()) |reg| {
             try reserved_regions.appendBounded(.{
                 .start = reg.addr,
                 .end = reg.addr + reg.size,
