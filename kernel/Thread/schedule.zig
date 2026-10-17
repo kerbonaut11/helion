@@ -13,11 +13,6 @@ var lock: Mutex = .{};
 var next_idx: usize = 0;
 var thread_list: @import("helion").HandleList(*Thread, Thread.Id)  = .empty;
 
-pub fn init() !void {
-    const cpus = device_tree.root.getChild("cpus").?;
-    tick_freq = cpus.getProperty(u64, "timebase-frequency").?;
-}
-
 /// Returns next thread the scheduler wants to run
 /// Consider current if not null
 pub fn getNextThread(current: ?*Thread) *Thread {

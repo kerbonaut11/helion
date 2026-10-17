@@ -1,5 +1,6 @@
 const std = @import("std");
 const kernel = @import("kernel");
+const device_tree = kernel.device_tree;
 const gpa = kernel.gpa;
 
 pub const Id = u32;
