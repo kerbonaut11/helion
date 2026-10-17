@@ -69,11 +69,9 @@ export fn main() noreturn {
 fn tryInit() !noreturn {
     try device_tree.parse();
     try mem.phys.addDeviceTreeRegions();
+    try Cpu.init();
     try Thread.schedule.init();
     try mem.paging.initRootEntries();
-    try mem.heap.init();
-
-    try Cpu.init();
 
     try Thread.runInitThread();
 }

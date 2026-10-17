@@ -6,118 +6,192 @@ const kernel = @import("kernel");
 const mem = kernel.mem;
 const VirtAddr = kernel.mem.VirtAddr;
 
-const max_align = 8;
-
-const num_size_classes = @bitSizeOf(usize)-4;
-var size_class_heads: [num_size_classes]*Header = undefined;
-var size_class_ends: [num_size_classes]usize = undefined;
+pub const gpa = std.mem.Allocator{.vtable = &BrkAllocator.vtable, .ptr = undefined};
 
 const heap_start: mem.VirtAddr = 0xffff8200_00000000;
+var heap_end: mem.VirtAddr = heap_start;
 
-const Header = packed struct(u64) {
-    /// Magic value to track if free and detect errors
-    state: enum(u32) {
-        terminator = 0x61f312ad,
-        free = 0x22046315,
-        used = 0xd02f7bd8,
-        _,
-    },
-    size: u32,
+const BrkAllocator = struct {
+    const builtin = @import("builtin");
 
-    /// Marks end of linked list
-    pub const terminator = Header {
-        .state = .terminator,
-        .size = 0,
+    const Alignment = std.mem.Alignment;
+    const assert = std.debug.assert;
+    const math = std.math;
+
+    next_addrs: [size_class_count]usize = @splat(0),
+    /// For each size class, points to the freed pointer.
+    frees: [size_class_count]usize = @splat(0),
+    /// For each big size class, points to the freed pointer.
+    big_frees: [big_size_class_count]usize = @splat(0),
+    prev_brk: usize = 0,
+    lock: kernel.sync.Mutex = .{},
+
+    var global: BrkAllocator = .{};
+
+    pub const vtable: Allocator.VTable = .{
+        .alloc = alloc,
+        .resize = resize,
+        .remap = remap,
+        .free = free,
     };
 
-    pub fn next(header: *Header) *Header {
-        return @ptrFromInt(@intFromPtr(header) + @sizeOf(Header) + header.size);
+    pub const Error = Allocator.Error;
+
+    const max_usize = math.maxInt(usize);
+    const ushift = math.Log2Int(usize);
+    const bigpage_size: comptime_int = @max(64 * 1024, mem.page_size);
+    const bigpage_count = max_usize / bigpage_size;
+
+    /// Because of storing free list pointers, the minimum size class is 3.
+    const min_class = math.log2(math.ceilPowerOfTwoAssert(usize, 1 + @sizeOf(usize)));
+    const size_class_count = math.log2(bigpage_size) - min_class;
+    /// 0 - 1 bigpage
+    /// 1 - 2 bigpages
+    /// 2 - 4 bigpages
+    /// etc.
+    const big_size_class_count = math.log2(bigpage_count);
+
+    fn alloc(_: *anyopaque, len: usize, alignment: Alignment, _: usize) ?[*]u8 {
+        global.lock.aquire();
+        defer global.lock.release();
+
+        // Make room for the freelist next pointer.
+        const actual_len = @max(len +| @sizeOf(usize), alignment.toByteUnits());
+        const slot_size = math.ceilPowerOfTwo(usize, actual_len) catch return null;
+        const class = math.log2(slot_size) - min_class;
+        if (class < size_class_count) {
+            const addr = a: {
+                const top_free_ptr = global.frees[class];
+                if (top_free_ptr != 0) {
+                    const node: *usize = @ptrFromInt(top_free_ptr + (slot_size - @sizeOf(usize)));
+                    global.frees[class] = node.*;
+                    break :a top_free_ptr;
+                }
+
+                const next_addr = global.next_addrs[class];
+                if (next_addr % bigpage_size == 0) {
+                    const addr = allocBigPages(1);
+                    if (addr == 0) return null;
+                    //std.debug.print("allocated fresh slot_size={d} class={d} addr=0x{x}\n", .{
+                    //    slot_size, class, addr,
+                    //});
+                    global.next_addrs[class] = addr + slot_size;
+                    break :a addr;
+                } else {
+                    global.next_addrs[class] = next_addr + slot_size;
+                    break :a next_addr;
+                }
+            };
+            return @ptrFromInt(addr);
+        }
+        const bigpages_needed = bigPagesNeeded(actual_len);
+        return @ptrFromInt(allocBigPages(bigpages_needed));
     }
 
-    pub fn data(header: *Header) [*]u8 {
-        return @as([*]u8, @ptrCast(header)) + @sizeOf(Header);
+    fn resize(
+        _: *anyopaque,
+        buf: []u8,
+        alignment: Alignment,
+        new_len: usize,
+        _: usize,
+    ) bool {
+        global.lock.aquire();
+        defer global.lock.release();
+        // We don't want to move anything from one size class to another, but we
+        // can recover bytes in between powers of two.
+        const buf_align = alignment.toByteUnits();
+        const old_actual_len = @max(buf.len + @sizeOf(usize), buf_align);
+        const new_actual_len = @max(new_len +| @sizeOf(usize), buf_align);
+        const old_small_slot_size = math.ceilPowerOfTwoAssert(usize, old_actual_len);
+        const old_small_class = math.log2(old_small_slot_size) - min_class;
+        if (old_small_class < size_class_count) {
+            const new_small_slot_size = math.ceilPowerOfTwo(usize, new_actual_len) catch return false;
+            return old_small_slot_size == new_small_slot_size;
+        } else {
+            const old_bigpages_needed = bigPagesNeeded(old_actual_len);
+            const old_big_slot_pages = math.ceilPowerOfTwoAssert(usize, old_bigpages_needed);
+            const new_bigpages_needed = bigPagesNeeded(new_actual_len);
+            const new_big_slot_pages = math.ceilPowerOfTwo(usize, new_bigpages_needed) catch return false;
+            return old_big_slot_pages == new_big_slot_pages;
+        }
     }
-};
 
-pub fn init() !void {
-    for (&size_class_ends, &size_class_heads, 0..) |*end, *head, i| {
-        const addr = heap_start + i*mem.gib;
-        try mem.kernelMap(addr, mem.page_size, .{});
-        end.* = addr + mem.page_size;
-        head.* = @ptrFromInt(addr);
-        head.*.* = .terminator;
+    fn remap(
+        context: *anyopaque,
+        memory: []u8,
+        alignment: Alignment,
+        new_len: usize,
+        return_address: usize,
+    ) ?[*]u8 {
+        return if (resize(context, memory, alignment, new_len, return_address)) memory.ptr else null;
     }
-}
 
-pub const allocator = Allocator {
-    .vtable = &.{
-        .alloc = alloc,
-        .free = free,
-        .resize = Allocator.noResize,
-        .remap = Allocator.noRemap,
-    },
-    .ptr = undefined,
-};
+    fn free(
+        _: *anyopaque,
+        buf: []u8,
+        alignment: Alignment,
+        _: usize,
+    ) void {
+        global.lock.aquire();
+        defer global.lock.release();
+        const buf_align = alignment.toByteUnits();
+        const actual_len = @max(buf.len + @sizeOf(usize), buf_align);
+        const slot_size = math.ceilPowerOfTwoAssert(usize, actual_len);
+        const class = math.log2(slot_size) - min_class;
+        const addr = @intFromPtr(buf.ptr);
+        if (class < size_class_count) {
+            const node: *usize = @ptrFromInt(addr + (slot_size - @sizeOf(usize)));
+            node.* = global.frees[class];
+            global.frees[class] = addr;
+        } else {
+            const bigpages_needed = bigPagesNeeded(actual_len);
+            const pow2_pages = math.ceilPowerOfTwoAssert(usize, bigpages_needed);
+            const big_slot_size_bytes = pow2_pages * bigpage_size;
+            const node: *usize = @ptrFromInt(addr + (big_slot_size_bytes - @sizeOf(usize)));
+            const big_class = math.log2(pow2_pages);
+            node.* = global.big_frees[big_class];
+            global.big_frees[big_class] = addr;
+        }
+    }
 
-fn sizeClass(size: usize) usize {
-    return (std.math.log2_int(usize, size) -| 4) / 2;
-}
+    inline fn bigPagesNeeded(byte_count: usize) usize {
+        return (byte_count + (bigpage_size + (@sizeOf(usize) - 1))) / bigpage_size;
+    }
 
-fn alloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
-    _ = ret_addr;
-    std.debug.assert(alignment.toByteUnits() <= max_align);
+    fn allocBigPages(n: usize) usize {
+        const pow2_pages = math.ceilPowerOfTwoAssert(usize, n);
+        const slot_size_bytes = pow2_pages * bigpage_size;
+        const class = math.log2(pow2_pages);
 
-    const alloc_size = mem.alignUp(len, max_align);
-    const size_class = sizeClass(alloc_size);
-
-    var current: *Header = size_class_heads[size_class];
-
-    while (current.state != .terminator) {
-        if (current.state == .free and current.size >= alloc_size) {
-            current.state = .used;
-            return current.data();
+        const top_free_ptr = global.big_frees[class];
+        if (top_free_ptr != 0) {
+            const node: *usize = @ptrFromInt(top_free_ptr + (slot_size_bytes - @sizeOf(usize)));
+            global.big_frees[class] = node.*;
+            return top_free_ptr;
         }
 
-        current = current.next();
+        const prev_brk = global.prev_brk;
+        const start_brk = if (prev_brk == 0)
+            brk(0)
+        else
+            prev_brk;
+        const end_brk = start_brk + pow2_pages * bigpage_size;
+        const new_prev_brk = brk(end_brk);
+        global.prev_brk = new_prev_brk;
+        if (new_prev_brk != end_brk) return 0;
+        return start_brk;
     }
 
-    // include size for new terminator header
-    const end_ptr = @intFromPtr(current) + 2*@sizeOf(Header) + alloc_size; 
-    growSizeClass(end_ptr, size_class) catch return null;
+    fn brk(addr: usize) usize {
+        if (addr == 0) return heap_end;
 
-    current.* = .{
-        .size = @intCast(alloc_size),
-        .state = .used,
-    };
-    current.next().* = .terminator;
+        mem.paging.kernelMap(
+            mem.alignToNextPage(heap_end),
+            mem.alignToNextPage(addr) - mem.alignToNextPage(heap_end),
+            .{}
+        ) catch return 0;
 
-    return current.data();
-}
-
-fn free(_: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
-    _ = alignment;
-
-    const header: *Header = @ptrCast(@alignCast(memory.ptr - @sizeOf(Header)));
-
-    if (header.state != .used or header.size < memory.len) {
-        const cause = if (header.state == .free) "double" else "invalid";
-         std.debug.panicExtra(null, "{s} free of {x} at {x}", .{cause, @intFromPtr(memory.ptr), ret_addr});
+        heap_end = addr;
+        return heap_end;
     }
-
-    header.state = .free;
-}
-
-/// Expand memory for a size class
-fn growSizeClass(new_ptr: usize, size_class: usize) !void {
-    if (new_ptr < size_class_ends[size_class]) return;
-
-    const new_end = mem.alignToNextPage(new_ptr);
-
-    try mem.kernelMap(size_class_ends[size_class], new_end-size_class_ends[size_class], .{});
-    size_class_ends[size_class] = new_end;
-}
-
-fn splitRegion(header: *Header, new_size: usize) void {
-    _ = header;
-    _ = new_size;
-} 
+};

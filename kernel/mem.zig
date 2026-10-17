@@ -22,7 +22,7 @@ pub const Region = phys.Region;
 pub const addRegion = phys.addRegion;
 
 pub const heap = @import("mem/heap.zig");
-pub const gpa = heap.allocator;
+pub const gpa = heap.gpa;
 
 pub const AddrSpace = @import("mem/AddrSpace.zig");
 

@@ -92,7 +92,7 @@ pub fn initRootEntries() !void {
 
     // allocate tables for heap,kernel-stacks
     for (2..16) |i| {
-        debug.assert(!root.entries[Table.entry_count/2+i].isPresent());
+        if (root.entries[Table.entry_count/2+i].isPresent()) continue;
         root.entries[Table.entry_count/2+i] = .initBranch(try Table.alloc());
     }
 }
