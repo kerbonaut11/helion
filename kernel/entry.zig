@@ -67,11 +67,15 @@ export fn main() noreturn {
 }
 
 fn tryInit() !noreturn {
+    try mem.paging.initRootEntries();
+    try Cpu.init();
+
     try device_tree.parse();
     try device_tree.initMem();
-    try Cpu.init();
     try device_tree.initIrq();
-    try mem.paging.initRootEntries();
+
+    mem.Region.printInfo();
+    //try mem.Page.initAllocator(&.{.{.start = 0x8000_0000, .end = 0x8100_0000}});
 
     try Thread.runInitThread();
 }

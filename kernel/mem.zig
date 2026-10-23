@@ -1,5 +1,7 @@
 const std = @import("std");
 const helion = @import("helion");
+const kernel = @import("kernel");
+const debug = kernel.debug;
 
 pub const paging = @import("mem/paging.zig");
 pub const PageFlags = paging.Flags;
@@ -9,17 +11,16 @@ pub const kernelMap = paging.kernelMap;
 pub const page_size = paging.page_size;
 pub const huge_page_size = paging.huge_page_size;
 
+/// Size of root level page
+const vmem_zone_size = 0x8000000000; 
+/// Diffrent zones of virtual memory
 pub const kernel_start_abs = 0xffffffffc0000000;
 pub const phys_mirror_start = 0xffff800000000000;
-pub const mmio_start = 0xffff808000000000;
+pub const mmio_start = 0xffff800000000000 + vmem_zone_size*1;
+pub const heap_start = 0xffff800000000000 + vmem_zone_size*2;
+pub const page_array = 0xffff800000000000 + vmem_zone_size*3;
 
-pub const phys = @import("mem/phys.zig");
 pub const Page = @import("mem/Page.zig");
-
-pub const allocPage = phys.allocPage;
-pub const freePage = phys.freePage;
-pub const Region = phys.Region;
-pub const addRegion = phys.addRegion;
 
 pub const heap = @import("mem/heap.zig");
 pub const gpa = heap.gpa;
@@ -47,7 +48,8 @@ pub fn symbolAddr(comptime symbol: []const u8) callconv(.@"inline") usize {
     return @intFromPtr(ptr);
 }
 
-pub fn imageSize() usize {
+/// Size of kernel text, bss and data in physical memory
+pub fn kernelSize() usize {
     return symbolAddr("kernel_end") - symbolAddr("kernel_start");
 }
 
@@ -117,3 +119,77 @@ pub fn allocKernelStack() !VirtAddr {
     kernel_stack_addr += kernel_stack_size;
     return kernel_stack_addr;
 }
+
+pub fn allocPage() !PhysAddr {
+    const page = Page.alloc() catch return allocPageInit();
+    return page.physAddr();
+}
+
+fn allocPageInit() !PhysAddr {
+    if (!alloc_early_pages) return error.OutOfMemory;
+    defer num_early_pages += 1;
+    return kernel_paddr + kernelSize() + num_early_pages * page_size;
+}
+
+pub var alloc_early_pages = true;
+pub var num_early_pages: usize = 0;
+
+pub var regions: std.ArrayList(Region) = .empty;
+
+/// Range of physical memory
+pub const Region = struct {
+    const Type = enum {
+        free,
+        reserved,
+    };
+
+    start: PhysAddr,
+    end: PhysAddr,
+    type: Type,
+
+    fn cmp(a: Region, b: Region) std.math.Order {
+        if (a.start > b.end) return .gt;
+        if (a.end < b.start) return .lt;
+        return .eq;
+    }
+    
+    fn size(region: Region) usize {
+        return region.end - region.start;
+    }
+
+    fn contains(region: Region, addr: PhysAddr) bool {
+        return addr >= region.start and addr < region.end;
+    }
+
+    fn insertPointCmp(new_start: usize, other: Region) bool {
+        return new_start > other.start;
+    }
+
+    /// Add new region; must no overlap with other region
+    pub fn add(start: PhysAddr, end: PhysAddr, ty: Type) !void {
+        const insert_idx = std.sort.partitionPoint(Region, regions.items, start, insertPointCmp);
+
+        if (insert_idx < regions.items.len) debug.assert(end <= regions.items[insert_idx].start);
+        if (insert_idx != 0 and insert_idx-1 < regions.items.len) debug.assert(start >= regions.items[insert_idx-1].end);
+
+        try regions.insert(gpa, insert_idx, .{
+            .start = start,
+            .end = end,
+            .type = ty,
+        });
+    }
+
+    /// Log info about regions
+    pub fn printInfo() void {
+        var total_usable: usize = 0;
+
+        for (regions.items) |region| {
+            if (region.type == .free) total_usable += region.size();
+            std.log.info("region: {x:016}-{x:016} {s}", .{region.start, region.end, @tagName(region.type)});
+        }
+
+        std.log.info("total usable memory: {Bi}", .{total_usable});
+    }
+};
+
+

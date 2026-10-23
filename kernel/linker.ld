@@ -41,6 +41,7 @@ SECTIONS
       *(.bss .bss.*)
       PROVIDE(bss_end = .);
   }: data
+  . = ALIGN(0x1000);
   PROVIDE(kernel_end = .);
 
   /DISCARD/ : {

@@ -8,8 +8,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 
 pub const gpa = std.mem.Allocator{.vtable = &BrkAllocator.vtable, .ptr = undefined};
 
-const heap_start: mem.VirtAddr = 0xffff8200_00000000;
-var heap_end: mem.VirtAddr = heap_start;
+var heap_end: mem.VirtAddr = mem.heap_start;
 
 const BrkAllocator = struct {
     const builtin = @import("builtin");

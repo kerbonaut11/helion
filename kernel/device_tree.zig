@@ -46,51 +46,42 @@ const DtbRegion = struct {
 
 /// Removes reserved memory from free_regions and adds it to regions
 pub fn initMem() !void {
-    var free_regions_buf: [64]DtbRegion = undefined;
-    var free_regions = std.ArrayList(DtbRegion).initBuffer(&free_regions_buf);
+    var regions_buf: [64]DtbRegion = undefined;
+    var regions = std.ArrayList(DtbRegion).initBuffer(&regions_buf);
 
     for (root.children) |n| {
         if (!n.nameEql("memory")) continue;
 
         var regs = n.getReg();
         while (regs.next()) |reg| {
-            try free_regions.appendBounded(.{
+            try regions.appendBounded(.{
                 .start = reg.addr,
                 .end = reg.addr + reg.size,
             });
         }
     }
-
-    var reserved_regions_buf: [64]DtbRegion = undefined;
-    var reserved_regions = std.ArrayList(DtbRegion).initBuffer(&reserved_regions_buf);
 
     for ((root.getChild("reserved-memory") orelse return error.BadDTB).children) |n| {
         var regs = n.getReg();
         while (regs.next()) |reg| {
-            try reserved_regions.appendBounded(.{
-                .start = reg.addr,
-                .end = reg.addr + reg.size,
-            });
+            try mem.Region.add(reg.addr, reg.addr+reg.size, .reserved);
         }
     }
 
-    try reserved_regions.append(.failing, .{
-        .start = mem.kernel_paddr,
-        .end = mem.kernel_paddr + mem.imageSize(),
-    });
-
     var i: usize = 0;
-    while (i < free_regions.items.len) {
+    while (i < regions.items.len) {
         defer i += 1;
-        const free: *DtbRegion = &free_regions.items[i];
+        const free: *DtbRegion = &regions.items[i];
 
-        for (reserved_regions.items) |reserved| {
+        for (mem.regions.items) |reserved| {
+            if (reserved.type != .reserved) continue;
+
             if (reserved.start <= free.start) {
                 free.start = @max(free.start, reserved.end);
             } else if (reserved.end >= free.end) {
                 free.end = @min(free.end, reserved.start);
             } else {
-                try free_regions.appendBounded(.{
+                try regions.appendBounded(.{
                     .start = free.start,
                     .end = reserved.start
                 });
@@ -101,19 +92,19 @@ pub fn initMem() !void {
             free.start = @min(free.start, free.end);
         }
 
-        if (free.start != free.end) mem.phys.addRegion(free.start, free.end-free.start);
+        if (free.start != free.end) try mem.Region.add(free.start, free.end, .free);
     }
 }
 
 /// Probe tree for IRQ controller nodes and initalize the device and get clockf requency
 pub fn initIrq() !void {
-    try initControllerDeviceTree(root);
+    try initIRQController(root);
 
     const cpus = root.getChild("cpus").?;
     Thread.schedule.tick_freq = cpus.getProperty(u64, "timebase-frequency").?;
 }
 
-fn initControllerDeviceTree(node: *Node) !void {
+fn initIRQController(node: *Node) !void {
     if (node.hasProperty("interrupt-controller")) {
         if (node.isCompatible("plic")) {
             const base = (node.getSingleReg() orelse return error.BadDTB).addr;
@@ -121,6 +112,6 @@ fn initControllerDeviceTree(node: *Node) !void {
         }
     }
 
-    for (node.children) |child| try initControllerDeviceTree(child);
+    for (node.children) |child| try initIRQController(child);
 }
 
