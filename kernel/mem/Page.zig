@@ -21,10 +21,12 @@ refcount_or_next: Atomic(u32),
 
 pub const nil_idx = std.math.maxInt(u32);
 
-pub fn initAllocator(free_regions: []const struct{start: usize, end: usize}) !void {
+pub fn initAllocator() !void {
     var last_mapped_array_page: usize = 0;
 
-    for (free_regions) |free_region| {
+    for (mem.regions.items) |free_region| {
+        if (free_region.type != .free) continue;
+
         var array_page = mem.alignToPage(@intFromPtr(&pages[free_region.start / mem.page_size]));
         const end_array_page = mem.alignToPage(@intFromPtr(&pages[free_region.end / mem.page_size]));
 
@@ -40,7 +42,9 @@ pub fn initAllocator(free_regions: []const struct{start: usize, end: usize}) !vo
 
     mem.alloc_early_pages = false;
 
-    for (free_regions) |free_region| {
+    for (mem.regions.items) |free_region| {
+        if (free_region.type != .free) continue;
+
         const kernel_start_pfn = mem.kernel_paddr / mem.page_size;
         const kernel_end_pfn = (mem.kernel_paddr + mem.kernelSize()) / mem.page_size + mem.num_early_pages;
 
@@ -51,9 +55,6 @@ pub fn initAllocator(free_regions: []const struct{start: usize, end: usize}) !vo
             freeListAdd(@intCast(new_pfn));
         }
     }
-
-    var p1 = try Page.alloc();
-    std.log.debug("{x}", .{p1.physAddr()});
 }
 
 pub fn initFree() Page {
