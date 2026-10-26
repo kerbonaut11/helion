@@ -88,7 +88,7 @@ last_used_idx: u16,
 
 var num_devices = Atomic(u32).init(0);
 
-pub fn init(virtio_device: virtio.Device) !*BlockDevice {
+pub fn init(virtio_device: virtio.Device) !void {
     const config = virtio_device.config(Config);
 
     try virtio_device.setFeatures(0, supported_features);
@@ -105,6 +105,7 @@ pub fn init(virtio_device: virtio.Device) !*BlockDevice {
             .vtable = &.{
                 .submit_request = submitRequest,
             },
+            .block_size_log2 = std.math.log2_int(usize, config.block_size),
         },
         .virtio_device = virtio_device,
         .queue = queue,
@@ -117,7 +118,7 @@ pub fn init(virtio_device: virtio.Device) !*BlockDevice {
 
     try virtio_device.setIRQHandler(.{.data = @ptrCast(device), .func = &irqHandler});
 
-    return &device.blk;
+    try BlockDevice.add(&device.blk);
 }
 
 fn submitRequest(blk: *BlockDevice, request: *BlockDevice.Request) !void {

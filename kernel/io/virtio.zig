@@ -6,19 +6,20 @@ const io = kernel.io;
 pub const Queue = @import("virtio/Queue.zig");
 pub const Device = @import("virtio/Device.zig");
 
-pub fn probe(addr: usize) void {
-    const device = Device.init(addr) catch |err| {
+pub fn probe(paddr: usize, irq_id: u32) void {
+    const device = Device.init(paddr, irq_id) catch |err| {
         std.log.err("bad virtio device: {}", .{err});
         return;
     };
 
-    switch (device.regs.device_id) {
+    (switch (device.regs.device_id) {
         // no device present
         .invalid => return,
-        else => {
-            std.log.err("no driver for virtio {} device", .{device.regs.device_id});
-            return;
-        }
-    }
+        .blk => kernel.BlockDevice.Virtio.init(device),
+        else => error.NoDriver,
+    }) catch |err| {
+        std.log.err("can't initialize virtio {} device: {}", .{device.regs.device_id, err});
+    };
+
 }
 

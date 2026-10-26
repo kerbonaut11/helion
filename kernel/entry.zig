@@ -72,10 +72,12 @@ fn tryInit() !noreturn {
 
     try device_tree.parse();
     try device_tree.initMem();
-    try device_tree.initIrq();
 
     mem.Region.printInfo();
     try mem.Page.initAllocator();
+
+    try device_tree.initIrq();
+    try device_tree.initDevices();
 
     try Thread.runInitThread();
 }

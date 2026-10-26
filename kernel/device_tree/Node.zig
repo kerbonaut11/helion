@@ -104,16 +104,20 @@ fn getParentProperty(node: *const Node, comptime T: type, name: []const u8) ?T {
     return parent.getParentProperty(T, name);
 }
 
-pub fn isCompatible(node: *const Node, model: []const u8) bool {
+/// Does the compatible property contain "<manufacturer>*,<model>*"
+pub fn isCompatible(node: *const Node, manufacturer: []const u8, model: []const u8) bool {
     const raw = node.getProperty([]const u8, "compatible") orelse return false;
 
     var compatible_models = std.mem.splitScalar(u8, raw, 0);
     while (compatible_models.next()) |compatible_model| {
         // discard manufacturer
         const sep_idx = if (std.mem.findScalar(u8, compatible_model, ',')) |i| i+1 else 0;
-        const name = compatible_model[sep_idx..];
+        const manufacturer_name = if (sep_idx != 0) compatible_model[0..sep_idx-1] else "";
+        const model_name = compatible_model[sep_idx..];
 
-        if (std.mem.startsWith(u8, name, model)) return true;
+        if (!std.mem.startsWith(u8, model_name, model)) continue;
+        if (!std.mem.startsWith(u8, manufacturer_name, manufacturer)) continue;
+        return true;
     }
 
     return false;

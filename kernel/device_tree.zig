@@ -2,6 +2,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
 const irq = kernel.trap.irq;
+const virtio = kernel.io.virtio;
 const log = std.log.scoped(.dtb);
 const Thread = kernel.Thread;
 const PhysAddr = kernel.mem.PhysAddr;
@@ -106,7 +107,7 @@ pub fn initIrq() !void {
 
 fn initIRQController(node: *Node) !void {
     if (node.hasProperty("interrupt-controller")) {
-        if (node.isCompatible("plic")) {
+        if (node.isCompatible("", "plic")) {
             const base = (node.getSingleReg() orelse return error.BadDTB).addr;
             irq.controller = try irq.Plic.init(base);
         }
@@ -115,3 +116,34 @@ fn initIRQController(node: *Node) !void {
     for (node.children) |child| try initIRQController(child);
 }
 
+
+pub fn initDevices() !void {
+    try initDevicesInner(root);
+}
+
+fn initDevicesInner(node: *Node) !void {
+    const devices: [1]struct{[]const u8, []const u8, *const fn(*Node) anyerror!void} = .{
+        .{"virtio", "mmio", initVirtioMmio},
+    };
+
+    for (devices) |desc| {
+        const manufacturer, const model, const func = desc;
+
+        if (node.isCompatible(manufacturer, model)) {
+            func(node) catch |err| {
+                std.log.err("can't load device for node {s}: {}", .{node.name, err});
+            };
+
+            break;
+        }
+    }
+
+    for (node.children) |child| try initDevicesInner(child);
+}
+
+fn initVirtioMmio(node: *Node) !void {
+    virtio.probe(
+        (node.getSingleReg() orelse return error.BadDTB).addr,
+        node.getProperty(u32, "interrupts") orelse return error.BadDTB
+    );
+}
