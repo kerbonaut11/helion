@@ -1,4 +1,7 @@
 const std = @import("std");
+const kernel = @import("kernel");
+const gpa = kernel.gpa;
+
 pub const Request  = @import("BlockDevice/Request.zig");
 pub const Virtio = @import("driver/blk/virtio/Device.zig");
 
@@ -9,6 +12,8 @@ pub const SubmitError = error {WouldBlock};
 const VTable = struct {
     submit_request: *const fn (*BlockDevice, *Request) SubmitError!void,
 };
+
+pub var list: std.ArrayList(*BlockDevice) = .empty;
 
 name: []const u8,
 block_size_log2: std.math.Log2Int(usize),
@@ -22,6 +27,7 @@ pub fn submit(block_device: *BlockDevice, request: *Request) void {
 }
 
 pub fn submitNonBlocking(block_device: *BlockDevice, request: *Request) SubmitError!void {
+    request.block_device = block_device;
     try block_device.vtable.submit_request(block_device, request);
 }
 
@@ -29,7 +35,7 @@ pub fn upcast(base: *BlockDevice, comptime T: type) *T {
     return @fieldParentPtr("blk", base);
 }
 
-pub inline fn addrToLBA(block_device: *BlockDevice, addr: usize) usize {
+pub inline fn addrToBlock(block_device: *BlockDevice, addr: usize) usize {
     return @shrExact(addr, block_device.block_size_log2);
 }
 
@@ -38,5 +44,5 @@ pub inline fn blockSize(block_device: *BlockDevice) usize {
 }
 
 pub fn add(block_device: *BlockDevice) !void {
-    _ = block_device;
+    try list.append(gpa, block_device);
 }

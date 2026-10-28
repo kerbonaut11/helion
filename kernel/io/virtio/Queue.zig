@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const PhysAddr = kernel.mem.PhysAddr;
 const io = kernel.io;
 const Device = kernel.io.virtio.Device;
 const Queue = @This();
@@ -83,7 +84,7 @@ pub fn init(gpa: std.mem.Allocator, device: Device, idx: u32) !Queue {
 }
 
 pub const Buffer = struct {
-    phys_addr: usize,
+    phys_addr: PhysAddr,
     len: u32,
     writeable: bool,
 };

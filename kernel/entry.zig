@@ -5,6 +5,7 @@ const trap = kernel.trap;
 const debug = kernel.debug;
 const device_tree = kernel.device_tree;
 const Cpu = kernel.Cpu;
+const BlockDevice = kernel.BlockDevice;
 const Thread = kernel.Thread;
 
 const stack_size = 2*1024*1024; // 2Mib

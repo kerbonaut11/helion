@@ -125,24 +125,55 @@ fn submitRequest(blk: *BlockDevice, request: *BlockDevice.Request) !void {
     const device = blk.upcast(Device);
 
     switch (request.op) {
-        .write, .read => try device.submitTransfer(request),
+        .write, .read => {
+            if (request.buffers.len > minBatchSize(request)) @panic("todo: split request");
+            try device.submitTransfer(request);
+        }
     }
 }
 
+/// Submit large request in big batches
+fn minBatchSize(request: *BlockDevice.Request) u16 {
+    return @min(request.buffers.len, virtio.Queue.size/2-16);
+}
+
 fn submitTransfer(device: *Device, request: *BlockDevice.Request) !void {
+    const free_descriptors = device.queue.free_descriptors.count();
+    if (free_descriptors < 2+request.buffers.len) return error.WouldBlock;
+
     const header_phys_addr = try device.allocHeader(.{
         .type = if (request.op == .write) .write else .read,
-        .block = request.block,
+        .block = request.startBlock(),
         .request = request,
     });
 
-    const buffers = [3]virtio.Queue.Buffer{
-        .{.phys_addr = header_phys_addr, .len = @offsetOf(RequestHeader, "status"), .writeable = false},
-        .{.phys_addr = request.buf_phys_addr, .len = @intCast(request.num_blocks * block_size), .writeable = request.op == .read},
-        .{.phys_addr = header_phys_addr + @offsetOf(RequestHeader, "status"), .len = @sizeOf(u8), .writeable = true},
-    };
+    var buffers_buf: [virtio.Queue.size]virtio.Queue.Buffer = undefined;
+    var buffers = std.ArrayList(virtio.Queue.Buffer).initBuffer(&buffers_buf);
 
-    try device.queue.submit(device.virtio_device, &buffers);
+    buffers.appendAssumeCapacity(.{
+        .phys_addr = header_phys_addr,
+        .len = @offsetOf(RequestHeader, "status"),
+        .writeable = false,
+    });
+
+    var request_iter = request.iterBuffers();
+    for (0..free_descriptors-2) |_| {
+        const buffer = request_iter.next() orelse break;
+
+        buffers.appendAssumeCapacity(.{
+            .phys_addr = buffer.buf_addr,
+            .len = @intCast(buffer.num_blocks * 512),
+            .writeable = request.op == .read,
+        });
+    }
+
+    buffers.appendAssumeCapacity(.{
+        .phys_addr = header_phys_addr + @offsetOf(RequestHeader, "status"),
+        .len = @sizeOf(u8),
+        .writeable = true,
+    });
+
+    try device.queue.submit(device.virtio_device, buffers.items);
 }
 
 /// Returns physical address of new header and set its corresponding request
