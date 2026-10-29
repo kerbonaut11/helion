@@ -68,17 +68,6 @@ cpu: ?*Cpu = null,
 
 state: Atomic(State) = .init(.suspened),
 
-state_data: union {
-    _: void,
-
-    blocked_sending: struct{is_call: bool},
-    waiting_for_reply: struct{callee: *Thread},
-} = .{._ = {}},
-
-/// Threads that send to this
-blocked_sending: kernel.Queue(*Thread) = .empty,
-blocked_sending_lock: Mutex = .{},
-
 /// Value used by scheduler to select next thread to run 
 /// Increased when thread is running and decreased when inactive
 /// Doesnt not take last time since active into acount

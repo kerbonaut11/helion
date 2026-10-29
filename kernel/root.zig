@@ -15,7 +15,6 @@ pub const mem = @import("mem.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
 pub const device_tree = @import("device_tree.zig");
-pub const ipc = @import("ipc.zig");
 pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");
 pub const RefCount = @import("RefCount.zig");

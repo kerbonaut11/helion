@@ -3,7 +3,6 @@ const kernel = @import("kernel");
 const debug = kernel.debug;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
-const ipc = kernel.ipc;
 const paging = kernel.mem.paging;
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
@@ -25,10 +24,6 @@ pub fn do(num: Number, args: [6]usize) usize {
         .new_thread => wrap(newThread, args),
         .yield => wrap(yield, args),
 
-        .send => wrap(send, args),
-        .receive => wrap(receive, args),
-        .reply => wrap(reply, args),
-        .call => wrap(call, args),
         _ => @panic("todo")
     };
 }
@@ -123,36 +118,6 @@ fn newThread(args_addr: VirtAddr) !void {
     args.thread_id = new.id;
 
     try usr_args.set(0, args);
-}
-
-fn send(receiver_id: Thread.Id) !void {
-    logSyscall("send(receiver: {})", .{receiver_id});
-
-    const receiver = try Thread.byId(receiver_id);
-
-    try ipc.send(receiver);
-}
-
-fn receive() !void {
-    logSyscall("receive()", .{});
-
-    try ipc.receive();
-}
-
-fn call(receiver_id: Thread.Id) !void {
-    logSyscall("call(receiver: {})", .{receiver_id});
-
-    const receiver = try Thread.byId(receiver_id);
-
-    try ipc.call(receiver);
-}
-
-fn reply(caller_id: Thread.Id) !void {
-    logSyscall("reply(caller: {})", .{caller_id});
-
-    const caller = try Thread.byId(caller_id);
-
-    try ipc.reply(caller);
 }
 
 fn yield(to: Thread.Id) !void {

@@ -9,11 +9,6 @@ pub const Number = enum(usize) {
     new_thread,
     yield,
 
-    send,
-    receive,
-    call,
-    reply,
-
     _,
 };
 
