@@ -76,8 +76,10 @@ fn tryInit() !noreturn {
 
     mem.Region.printInfo();
     try mem.Page.initAllocator();
-
     try device_tree.initIrq();
+
+    _ = try Thread.initInitThread();
+
     try device_tree.initDevices();
 
     try Thread.runInitThread();

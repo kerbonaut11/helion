@@ -13,6 +13,7 @@ pub const Regs = struct {
     pc: VirtAddr,
     status: csr.Status,
 
+    pub const sp_idx = 2;
     pub const tp_idx = 4;
     pub const a0_idx = 10;
 
@@ -27,6 +28,10 @@ pub const Regs = struct {
                 .access_user_memory = true,
             },
         };
+    }
+
+    pub fn setSP(regs: *Regs, sp: usize) void {
+        regs.x[sp_idx] = sp;
     }
 
     pub fn copyMessage(sender: *Thread, receiver_regs: *Regs) void {
@@ -48,3 +53,54 @@ pub const Regs = struct {
         return @offsetOf(Thread, "regs") + @offsetOf(Regs, "x") + i*@sizeOf(usize);
     }
 };
+
+/// State of registers in kernel mode
+pub const KernelRegs = struct {
+    s0: usize,
+    s1: usize,
+    s2: usize,
+    s3: usize,
+    s4: usize,
+    s5: usize,
+    s6: usize,
+    s7: usize,
+    s8: usize,
+    s9: usize,
+    s10: usize,
+    s11: usize,
+    ra: usize,
+    sp: usize,
+
+    pub fn init(sp: usize, func: *const fn () callconv(.c) void) KernelRegs {
+        return std.mem.zeroInit(KernelRegs, .{.sp = sp, .ra = @intFromPtr(func)});
+    }
+};
+
+pub inline fn contextSwitch(old: *Thread, new: *Thread) void {
+    switchInner(&old.kernel_regs, &new.kernel_regs);
+}
+
+extern fn switchInner(old: *KernelRegs, new: *KernelRegs) callconv(.c) void;
+
+comptime {
+    var code: []const u8 = "\n";
+
+    const reg_names = std.meta.fieldNames(KernelRegs).*;
+
+    for (reg_names) |reg| {
+        code = code ++ std.fmt.comptimePrint("sd {s}, {}(a0)\n", .{reg, @offsetOf(KernelRegs, reg)});
+    }
+
+    for (reg_names) |reg| {
+        code = code ++ std.fmt.comptimePrint("ld {s}, {}(a1)\n", .{reg, @offsetOf(KernelRegs, reg)});
+    }
+
+    code = code ++ "ret\n";
+
+    asm (
+        \\.global switchInner;
+        \\.type switchInner, @function;
+        \\switchInner:
+        ++ code
+    );
+}

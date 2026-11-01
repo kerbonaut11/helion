@@ -87,10 +87,10 @@ fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
 
     if (addr != 0) {
         try mem.user.verifyInUserMemory(addr, len);
-        try addr_space.mapFixed(addr, addr+len, .anonymous, page_flags);
+        try addr_space.?.mapFixed(addr, addr+len, .anonymous, page_flags);
         return addr;
     } else {
-        return addr_space.map2(addr+len, .anonymous, page_flags);
+        return addr_space.?.map2(addr+len, .anonymous, page_flags);
     }
 
     @panic("todo: unfixed map");
@@ -108,16 +108,18 @@ fn selfThread() !Thread.Id {
 }
 
 fn newThread(args_addr: VirtAddr) !void {
-    const usr_args = try UserSlice(NewThreadArgs).init(args_addr, 1);
-    var args = try usr_args.get(0);
+    //const usr_args = try UserSlice(NewThreadArgs).init(args_addr, 1);
+    //var args = try usr_args.get(0);
 
-    const addr_space = if (args.new_address_space) null else Thread.current().addr_space;
-    const new = try Thread.init(addr_space);
-    new.regs.pc = args.entry;
+    //const addr_space = if (args.new_address_space) null else Thread.current().addr_space;
+    //const new = try Thread.init(addr_space);
+    //new.regs.pc = args.entry;
 
-    args.thread_id = new.id;
+    //args.thread_id = new.id;
 
-    try usr_args.set(0, args);
+    //try usr_args.set(0, args);
+    _ = args_addr;
+    @panic("todo: update");
 }
 
 fn yield(to: Thread.Id) !void {

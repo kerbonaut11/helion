@@ -30,31 +30,23 @@ pub const State = enum(u32) {
     runnig,
     pinned,
     suspened,
-
-    /// Waiting for send
-    blocked_receiving,
-    /// Transfer operation in progress
-    receiving,
-
-    /// Waiting for receive
-    blocked_sending,
-    /// Transfer operation in progress
-    sending,
-
-    waiting_for_reply,
 };
 
 pub const Regs = arch.Regs;
+pub const KernelRegs = arch.KernelRegs;
 
 pub const Id = helion.Thread.Id;
 
 id: Id,
 
+/// Can only run in kernel mode
+kernel_worker: bool = false,
+
 /// Register values at last trap
 /// Has pc: VirtAddr field containing source address of trap
 regs: arch.Regs,
 
-addr_space: *AddrSpace,
+addr_space: ?*AddrSpace,
 
 /// Start of the kernel stack
 /// Used as stack pointer after interrupts
@@ -75,22 +67,58 @@ time_balance: i64 = 0,
 /// Time when the thread became active/inactive
 active_time_stamp: schedule.TimeVal,
 
-/// Create new threadess
-/// Creates new AddrSpace if null
-pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
+/// Registers saved during context switch
+kernel_regs: KernelRegs,
+
+pub const StartFunc = *const fn () callconv(.c) void;
+
+pub const InitOptions = struct {
+    kernel_worker: bool,
+    state: State = .ready,
+    addr_space: ?*AddrSpace = null,
+    func: StartFunc,
+};
+
+pub fn init(options: InitOptions) !*Thread {
     const thread = try gpa.create(Thread);
 
-    const addr_space = if (inherited_addr_space) |x| x.addRef() else try AddrSpace.init();
+    debug.assert(!options.kernel_worker or options.addr_space == null);
+
+    const addr_space = if (options.addr_space) |as| 
+        as.addRef() 
+    else if (!options.kernel_worker)
+        try AddrSpace.init()
+    else null;
+
+    const stack_top = try mem.allocKernelStack();
 
     thread.* = .{
-        .addr_space = addr_space,
-        .kernel_stack_top = try mem.allocKernelStack(),
-        .regs = .init(),
+        .kernel_worker = options.kernel_worker,
         .id = try schedule.addThread(thread),
-        .state = .init(.ready),
+        .state = .init(options.state),
         .active_time_stamp = schedule.getTime(),
         .cpu = null,
+
+        .addr_space = addr_space,
+
+        .kernel_stack_top = stack_top,
+        .regs = .init(),
+        .kernel_regs = .init(stack_top, options.func),
     };
+
+    return thread;
+}
+
+pub fn initInitThread() !*Thread {
+    const thread = try Thread.init(.{
+        .kernel_worker = false,
+        .state = .runnig,
+        .func = undefined,
+    });
+
+    thread.cpu = Cpu.current();
+    Cpu.current().thread = thread;
+    thread.addr_space.?.makeCurrent();
 
     return thread;
 }
@@ -98,13 +126,6 @@ pub fn init(inherited_addr_space: ?*AddrSpace) !*Thread {
 pub const byId = schedule.threadById;
 
 pub fn runInitThread() !noreturn {
-    const thread = try Thread.init(null);
-
-    thread.cpu = Cpu.current();
-    Cpu.current().thread = thread;
-    thread.addr_space.makeCurrent();
-    thread.state.raw = .runnig;
-
     trap.@"return"();
 }
 
@@ -127,7 +148,7 @@ pub fn pinForSwitch(thread: *Thread, expected_state: State) bool {
 /// Must be pinned using pinForSwitch
 /// Make thread new current thread and run it
 /// Set state of current thread to 'new_state'
-pub fn switchTo(new: *Thread, new_state: State) noreturn {
+pub fn switchTo(new: *Thread, new_state: State) void {
     const old = Thread.current();
     debug.assert(new != old);
 
@@ -136,19 +157,14 @@ pub fn switchTo(new: *Thread, new_state: State) noreturn {
 
     debug.assertEq(new.state.swap(.runnig, .monotonic), .pinned);
 
-    new.addr_space.makeCurrent();
+    if (new.addr_space) |as| as.makeCurrent();
     Cpu.current().thread = new;
 
     schedule.updateSwitchTime(old, new);
 
     debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
 
-    trap.@"return"();
+    arch.contextSwitch(old, new);
 }
-
-/// Run other pinned thread 
-/// When the scheduler runs this thread again, the function returns
-/// Set state of current thread to 'new_state'
-pub const switchInSyscall = arch.switchInSyscall;
 
 pub const getTimeBalance = schedule.getTimeBalance;

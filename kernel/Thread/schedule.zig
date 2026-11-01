@@ -25,7 +25,7 @@ pub fn getNextThread(current: ?*Thread) *Thread {
     for (thread_list.inner.items) |entry| {
         const thread = entry orelse continue;
 
-        if (!thread.pinForSwitch(.ready)) continue;
+        if (thread.kernel_worker or !thread.pinForSwitch(.ready)) continue;
 
         if (thread.getTimeBalance() >= lowest_balance) {
             debug.assert(thread.changeState(.pinned, .ready));
@@ -69,12 +69,12 @@ pub fn timerInterrupt() noreturn {
 
     setTimer();
 
-    if (next == current) {
-        trap.@"return"();
-    } else {
+    if (next != current) {
         std.log.debug("switching to {f}", .{next.id});
         next.switchTo(.ready);
     }
+
+    trap.@"return"();
 }
 
 fn setTimer() void {
