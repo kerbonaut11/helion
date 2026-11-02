@@ -111,7 +111,3 @@ pub fn startDriver(device: Device) void {
 pub fn config(device: Device, comptime T: type) *volatile T {
     return @ptrFromInt(@intFromPtr(device.regs) + 0x100);
 } 
-
-pub fn setIRQHandler(device: Device, handler: irq.Handler) !void {
-    try irq.addHandler(device.irq_id, handler);
-}

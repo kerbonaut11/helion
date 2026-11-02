@@ -122,18 +122,9 @@ fn newThread(args_addr: VirtAddr) !void {
     @panic("todo: update");
 }
 
-fn yield(to: Thread.Id) !void {
-    logSyscall("yield(to: {})", .{to});
-
-    const thread = switch (to) {
-        .nil => @panic("todo"),
-        else => try Thread.byId(to),
-    };
-
-    if (!thread.pinForSwitch(.ready)) return error.NotReady;
-    thread.switchTo(.ready);
-
-    // TODO return 0
+fn yield() !void {
+    logSyscall("yield()", .{});
+    Thread.schedule.yield();
 }
 
 

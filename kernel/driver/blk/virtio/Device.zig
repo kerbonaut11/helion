@@ -116,7 +116,11 @@ pub fn init(virtio_device: virtio.Device) !void {
         .last_used_idx = 0,
     };
 
-    try virtio_device.setIRQHandler(.{.data = @ptrCast(device), .func = &irqHandler});
+    try irq.addHandler(.{
+        .id = device.virtio_device.irq_id,
+        .data = @ptrCast(device),
+        .late = &irqHandler
+    });
 
     try BlockDevice.add(&device.blk);
 }
