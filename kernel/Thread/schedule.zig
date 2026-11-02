@@ -14,26 +14,28 @@ var next_idx: usize = 0;
 var thread_list: @import("helion").HandleList(*Thread, Thread.Id)  = .empty;
 
 /// Returns next thread the scheduler wants to run
-/// Consider current if not null
-pub fn getNextThread(current: ?*Thread) *Thread {
+/// May return current thread
+pub fn getNextThread() *Thread {
+    const current = Thread.current();
+
     lock.aquire();
     defer lock.release();
 
-    var lowest_balance: i64 = if (current) |t| t.time_balance else std.math.maxInt(i64);
-    var lowest_balanced_thread  = current;
+    var lowest_balance: i64 = std.math.maxInt(i64);
+    var lowest_balanced_thread: ?*Thread = null;
 
     for (thread_list.inner.items) |entry| {
         const thread = entry orelse continue;
 
-        if (thread.kernel_worker or !thread.pinForSwitch(.ready)) continue;
-
-        if (thread.getTimeBalance() >= lowest_balance) {
-            debug.assert(thread.changeState(.pinned, .ready));
+        thread.switch_lock.aquire();
+        
+        if ((thread.cpu != null and thread != current) or thread.wait_state == .suspended or thread.getTimeBalance() >= lowest_balance) {
+            thread.switch_lock.release();
             continue;
         }
 
-        if (lowest_balanced_thread != null and lowest_balanced_thread != current) {
-            debug.assert(lowest_balanced_thread.?.changeState(.pinned, .ready));
+        if (lowest_balanced_thread) |lowest| {
+            lowest.switch_lock.release();
         }
 
         lowest_balanced_thread = thread;
@@ -43,6 +45,16 @@ pub fn getNextThread(current: ?*Thread) *Thread {
     if (lowest_balanced_thread) |t| return t;
 
     @panic("todo handle no threads");
+}
+
+pub fn yield() void {
+    const current = Thread.current();
+    const next = getNextThread();
+    if (next == current) {
+        current.switch_lock.release();
+    } else {
+        next.switchTo();
+    }
 }
 
 pub fn addThread(thread: *Thread) !Thread.Id {
@@ -65,14 +77,9 @@ pub fn timerInterrupt() noreturn {
     current.time_balance += timeToBalance(getTime() - current.active_time_stamp);
     current.active_time_stamp = getTime();
 
-    const next = Thread.schedule.getNextThread(current);
-
     setTimer();
 
-    if (next != current) {
-        std.log.debug("switching to {f}", .{next.id});
-        next.switchTo(.ready);
-    }
+    yield();
 
     trap.@"return"();
 }

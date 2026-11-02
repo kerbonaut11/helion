@@ -1,5 +1,3 @@
-//! Represents a user space thread
-
 const std = @import("std");
 const helion = @import("helion");
 const kernel = @import("kernel");
@@ -23,13 +21,9 @@ pub const arch = switch (kernel.arch) {
 
 pub const schedule = @import("Thread/schedule.zig");
 
-pub const State = enum(u32) {
-    /// Ready to run again
+pub const WaitState = enum(u32) {
     ready,
-    /// Runnig on cpu
-    runnig,
-    pinned,
-    suspened,
+    suspended,
 };
 
 pub const Regs = arch.Regs;
@@ -55,10 +49,14 @@ kernel_stack_top: VirtAddr,
 /// Set by trap-handler when accessing invalid user memory 
 user_memory_fault: bool = false,
 
+/// Protects 'cpu' and 'wait_state'
+switch_lock: Mutex = .{},
+
 /// CPU the threadess runs on
 cpu: ?*Cpu = null,
 
-state: Atomic(State) = .init(.suspened),
+/// Only valid when not running
+wait_state: WaitState,
 
 /// Value used by scheduler to select next thread to run 
 /// Increased when thread is running and decreased when inactive
@@ -74,7 +72,7 @@ pub const StartFunc = *const fn () callconv(.c) void;
 
 pub const InitOptions = struct {
     kernel_worker: bool,
-    state: State = .ready,
+    wait_state: WaitState = .ready,
     addr_space: ?*AddrSpace = null,
     func: StartFunc,
 };
@@ -95,7 +93,7 @@ pub fn init(options: InitOptions) !*Thread {
     thread.* = .{
         .kernel_worker = options.kernel_worker,
         .id = try schedule.addThread(thread),
-        .state = .init(options.state),
+        .wait_state = options.wait_state,
         .active_time_stamp = schedule.getTime(),
         .cpu = null,
 
@@ -112,7 +110,6 @@ pub fn init(options: InitOptions) !*Thread {
 pub fn initInitThread() !*Thread {
     const thread = try Thread.init(.{
         .kernel_worker = false,
-        .state = .runnig,
         .func = undefined,
     });
 
@@ -133,36 +130,27 @@ pub fn current() *Thread {
     return Cpu.current().thread.?;
 }
 
-/// Atomic cas on state
-/// Returns true and sets new state if state is equal to 'from'
-pub fn changeState(thread: *Thread, from: State, to: State) bool {
-    return thread.state.cmpxchgStrong(from, to, .monotonic, .monotonic) == null;
-}
 
-/// Make sure no other cpu tries to switch to this thread
-/// Returns false if state is not equal to expected_state
-pub fn pinForSwitch(thread: *Thread, expected_state: State) bool {
-    return thread.changeState(expected_state, .pinned);
-}
-
-/// Must be pinned using pinForSwitch
 /// Make thread new current thread and run it
-/// Set state of current thread to 'new_state'
-pub fn switchTo(new: *Thread, new_state: State) void {
+/// 'switch_lock' must be held
+/// Set state of current thread to 'exit_state'
+pub fn switchTo(new: *Thread) void {
     const old = Thread.current();
     debug.assert(new != old);
+    old.switch_lock.aquire();
 
     new.cpu = old.cpu;
     old.cpu = null;
-
-    debug.assertEq(new.state.swap(.runnig, .monotonic), .pinned);
 
     if (new.addr_space) |as| as.makeCurrent();
     Cpu.current().thread = new;
 
     schedule.updateSwitchTime(old, new);
 
-    debug.assertEq(old.state.swap(new_state, .monotonic), .runnig);
+    new.wait_state = .ready;
+
+    old.switch_lock.release();
+    new.switch_lock.release();
 
     arch.contextSwitch(old, new);
 }

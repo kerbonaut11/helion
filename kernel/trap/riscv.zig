@@ -83,15 +83,6 @@ export fn trapHandlerInner() noreturn {
             std.debug.panic("todo: user memory fault at {x} (addr: {})", .{thread.regs.pc, tval});
         }
 
-        // Breakpoint trap used to save registers 
-        if (cause == .breakpoint) {
-            // new_thread stored in a0
-            const new_thread: *Thread = @ptrFromInt(thread.regs.x[Regs.a0_idx]);
-            // new_state stored in a1
-            const new_state: Thread.State = @enumFromInt(thread.regs.x[Regs.a0_idx+1]);
-            new_thread.switchTo(new_state);
-        }
-
         std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, thread.regs.pc, csr.read(.stval)});
     }
 
