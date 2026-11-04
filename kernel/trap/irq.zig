@@ -63,6 +63,8 @@ pub fn do() void {
     const id = controller.start() orelse return;
     controller.enable(id, false);
 
+    std.log.debug("handling irq {}", .{id});
+
     const handler = handlers.get(id) orelse {
         std.log.warn("no irq handler for {}", .{id});
         return;

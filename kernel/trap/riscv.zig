@@ -28,17 +28,14 @@ pub fn interruptEnabled() bool {
 }
 
 pub fn waitForInterrupt() void {
-    const prev = trap.interruptEnable(true);
-    defer _ = trap.interruptEnable(prev);
-
     const timer_irq_bit = @as(usize, 1) << @truncate(@intFromEnum(csr.Cause.timer_interrupt));
     csr.clear(.sie, timer_irq_bit);
     defer csr.set(.sie, timer_irq_bit);
 
-    asm volatile (
-        \\ wfi 
-        ::: .{.memory = true}
-    );
+    asm volatile ("wfi");
+
+    const prev = trap.interruptEnable(true);
+    _ = trap.interruptEnable(prev);
 }
 
 const save_xregs = .{
@@ -125,8 +122,6 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
 
     if (cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(cause)));
 
-    std.log.debug("{f} trap {} at {x}", .{thread.id, cause, regs.pc});
-
     if (regs.status.trap_from_supervisor and !cause.isInterrupt()) {
         std.debug.panicExtra(regs.pc, "kernel exception {} at {x} (tval: {x})", .{cause, regs.pc, tval});
     }
@@ -168,8 +163,6 @@ pub fn ret(regs: *Regs) noreturn {
     inline for (restore_xregs) |reg| {
         restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld {s}, {}(t6)\n", .{reg, @offsetOf(Regs, reg)});
     }
-
-    std.log.debug("{x} {x} {x}", .{regs.pc, regs.ra, regs.sp});
 
     asm volatile (
         restore_regs_asm ++
