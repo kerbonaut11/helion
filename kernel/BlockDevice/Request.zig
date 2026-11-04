@@ -22,7 +22,7 @@ pub const Buffer = struct {
 op: Operation,
 
 /// First block of this operation in bytes
-addr: u64,
+block: u64,
 
 /// Physical buffer to read/write to
 buffers: []const Buffer,
@@ -41,7 +41,7 @@ pub const Iterator = struct {
     };
 
     block_device: *BlockDevice,
-    current_addr: u64,
+    current_block: u64,
     buffers_left: []const Buffer,
 
     pub fn next(iter: *Iterator) ?Item {
@@ -50,12 +50,12 @@ pub const Iterator = struct {
         const buffer = iter.buffers_left[0];
 
         const res = Item {
-            .start_block = iter.block_device.addrToBlock(iter.current_addr),
+            .start_block = iter.current_block,
             .num_blocks = iter.block_device.addrToBlock(buffer.size),
             .buf_addr = buffer.addr,
         };
 
-        iter.current_addr += buffer.size;
+        iter.current_block += res.num_blocks;
         iter.buffers_left = iter.buffers_left[1..];
 
         return res;
@@ -65,13 +65,9 @@ pub const Iterator = struct {
 pub fn iterBuffers(request: *Request) Iterator {
     return .{
         .block_device = request.block_device,
-        .current_addr = request.addr,
+        .current_block = request.block,
         .buffers_left = request.buffers,
     };
-}
-
-pub fn startBlock(request: *Request) u64 {
-    return request.block_device.addrToBlock(request.addr);
 }
 
 pub fn complete(request: *Request, result: Result) void {

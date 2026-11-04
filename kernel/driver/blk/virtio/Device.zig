@@ -147,7 +147,7 @@ fn submitTransfer(device: *Device, request: *BlockDevice.Request) !void {
 
     const header_phys_addr = try device.allocHeader(.{
         .type = if (request.op == .write) .write else .read,
-        .block = request.startBlock(),
+        .block = request.block,
         .request = request,
     });
 

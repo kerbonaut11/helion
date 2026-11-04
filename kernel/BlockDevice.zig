@@ -20,6 +20,7 @@ pub var list: std.ArrayList(*BlockDevice) = .empty;
 name: []const u8,
 block_size_log2: std.math.Log2Int(usize),
 vtable: *const VTable,
+partitions: []Partition = &.{},
  
 pub fn submit(block_device: *BlockDevice, request: *Request) void {
     while (true) {
@@ -61,5 +62,32 @@ pub inline fn blockSize(block_device: *BlockDevice) usize {
 
 pub fn add(block_device: *BlockDevice) !void {
     try list.append(gpa, block_device);
+    try block_device.probePartitions();
+    block_device.printInitInfo();
 }
 
+pub fn probePartitions(block_device: *BlockDevice) !void {
+    var partitions = std.ArrayList(Partition).empty;
+
+    // TODO gpt
+
+    try initSinglePartition(block_device, &partitions);
+
+    block_device.partitions = partitions.items;
+}
+
+/// Fallback for no partitioning scheme 
+fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(Partition)) !void {
+    try partitions.append(gpa, .{
+        .name = try Partition.defaultName(0),
+        .block_device = block_device,
+        .start_block = 0,
+    });
+}
+
+fn printInitInfo(block_device: *BlockDevice) void {
+    std.log.info("added block device {s}", .{block_device.name});
+    for (block_device.partitions) |p| {
+        std.log.info("partition {s}", .{p.name});
+    }
+}
