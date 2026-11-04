@@ -166,7 +166,7 @@ fn submitTransfer(device: *Device, request: *BlockDevice.Request) !void {
 
         buffers.appendAssumeCapacity(.{
             .phys_addr = buffer.buf_addr,
-            .len = @intCast(buffer.num_blocks * 512),
+            .len = @intCast(buffer.num_blocks * block_size),
             .writeable = request.op == .read,
         });
     }

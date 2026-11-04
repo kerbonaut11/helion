@@ -1,7 +1,11 @@
 const std = @import("std");
 const kernel = @import("kernel");
+const Thread = kernel.Thread;
 const BlockDevice = kernel.BlockDevice;
 const PhysAddr = kernel.mem.PhysAddr;
+
+pub const Error = error {IO};
+pub const Result = Error!void;
 
 const Request = @This();
 
@@ -24,7 +28,7 @@ addr: u64,
 buffers: []const Buffer,
 
 /// Called upon completion
-callback: *const fn (*Request, result: Error!void) void,
+callback: *const fn (*Request, result: Error!void) void = nopCallback,
 
 block_device: *BlockDevice = undefined,
 
@@ -58,8 +62,6 @@ pub const Iterator = struct {
     }
 };
 
-pub const Error = error {IO};
-
 pub fn iterBuffers(request: *Request) Iterator {
     return .{
         .block_device = request.block_device,
@@ -72,6 +74,33 @@ pub fn startBlock(request: *Request) u64 {
     return request.block_device.addrToBlock(request.addr);
 }
 
-pub fn complete(request: *Request, result: Error!void) void {
+pub fn complete(request: *Request, result: Result) void {
     request.callback(request, result);
 }
+
+pub fn nopCallback(_: *Request, _: Result) void {}
+
+pub const Waiting = struct {
+    done: bool,
+    result: Result,
+    thread: *Thread,
+    request: Request,
+
+    pub fn callback(request: *Request, result: Result) void {
+        const w: *Waiting = @fieldParentPtr("request", request);
+        w.thread.setState(.ready);
+        w.result = result;
+        w.done = true;
+    }
+
+    pub inline fn init(request: Request) Waiting {
+        var r = request;
+        r.callback = callback;
+        return .{
+            .done = false,
+            .result = Error.IO,
+            .thread = Thread.current(),
+            .request = r,
+        };
+    }
+};

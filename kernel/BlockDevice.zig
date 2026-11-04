@@ -1,7 +1,9 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
+const Thread = kernel.Thread;
 
+pub const Partition  = @import("BlockDevice/Partition.zig");
 pub const Request  = @import("BlockDevice/Request.zig");
 pub const Virtio = @import("driver/blk/virtio/Device.zig");
 
@@ -31,6 +33,20 @@ pub fn submitNonBlocking(block_device: *BlockDevice, request: *Request) SubmitEr
     try block_device.vtable.submit_request(block_device, request);
 }
 
+/// Submit request and block until completion
+pub inline fn submitAndWait(block_device: *BlockDevice, request: Request) Request.Result {
+    var waiting = Request.Waiting.init(request);
+    block_device.submit(&waiting.request);
+
+    // avoid edge cases of completion in submitNonBlocking
+    while (!waiting.done) {
+        Thread.current().wait_state = .suspended;
+        Thread.schedule.yield();
+    }
+
+    return waiting.result;
+}
+
 pub fn upcast(base: *BlockDevice, comptime T: type) *T {
     return @fieldParentPtr("blk", base);
 }
@@ -46,3 +62,4 @@ pub inline fn blockSize(block_device: *BlockDevice) usize {
 pub fn add(block_device: *BlockDevice) !void {
     try list.append(gpa, block_device);
 }
+
