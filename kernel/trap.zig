@@ -10,3 +10,11 @@ const arch = switch (kernel.arch) {
 pub const init = arch.init;
 pub const @"return" = arch.ret;
 
+pub const interruptEnabled = arch.interruptEnabled;
+pub const waitForInterrupt = arch.waitForInterrupt;
+
+pub fn interruptEnable(on: bool) bool {
+    const prev = interruptEnabled();
+    arch.interruptEnable(on);
+    return prev;
+}

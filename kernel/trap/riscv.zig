@@ -4,6 +4,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const Thread = kernel.Thread;
 const csr = kernel.riscv.csr;
 const mem = kernel.mem;
+const trap = kernel.trap;
 const irq = kernel.trap.irq;
 const syscall = kernel.syscall;
 const Cpu = kernel.Cpu;
@@ -17,88 +18,135 @@ pub fn init() void {
     csr.write(.stvec, @intFromPtr(&trapHandler));
 }
 
+pub fn interruptEnable(on: bool) void {
+    const bit = 1 << @bitOffsetOf(csr.Status, "supervisor_interrupt_enable");
+    if (on) csr.set(.sstatus, bit) else csr.clear(.sstatus, bit);
+}
+
+pub fn interruptEnabled() bool {
+    return csr.read(.sstatus).supervisor_interrupt_enable;
+}
+
+pub fn waitForInterrupt() void {
+    const prev = trap.interruptEnable(true);
+    defer _ = trap.interruptEnable(prev);
+
+    const timer_irq_bit = @as(usize, 1) << @truncate(@intFromEnum(csr.Cause.timer_interrupt));
+    csr.clear(.sie, timer_irq_bit);
+    defer csr.set(.sie, timer_irq_bit);
+
+    asm volatile (
+        \\ wfi 
+        ::: .{.memory = true}
+    );
+}
+
+const save_xregs = .{
+    "ra", "gp",
+    "t0", "t1", "t2", 
+    "s0", "s1",
+    "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7",
+    "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11",
+    "t3", "t4",
+};
+
+
+const restore_xregs = save_xregs ++ .{"tp", "sp", "t5", "t6"};
+
+
 /// Handler for both interrupts, sycalls and exceptions.
 /// Saves registers to Thread.regs
 export fn trapHandler() align(4) callconv(.naked) void {
     // code that stores ever xreg except x1 and tp
     comptime var store_xreg_asm: []const u8 = "\n";
 
-    inline for (2..32) |i| {
-        if (i == Regs.tp_idx) continue;
-        store_xreg_asm = store_xreg_asm ++ std.fmt.comptimePrint("sd x{}, {}(x1)\n", .{i, Regs.xregOffset(i)});
+    inline for (save_xregs) |reg| {
+        store_xreg_asm = store_xreg_asm ++ std.fmt.comptimePrint("sd {s}, {}(sp)\n", .{reg, @offsetOf(Regs, reg)});
     }
 
     asm volatile (
         // restore pointer to current cpu
         \\ csrrw tp, sscratch, tp
-        // load pointer to thread in x1
-        \\ sd x1, %[cpu_scratch_offset](tp)
-        \\ ld x1, %[cpu_thread_offset](tp)
+
+        // temporary registers
+        \\ sd t5, %[cpu_scratch_offset](tp)
+        \\ sd t6, %[cpu_scratch_offset]+8(tp)
+        \\ sd sp, %[cpu_scratch_offset]+16(tp)
+
+        \\ ld t6, %[cpu_thread_offset](tp)
+
+        // load stack top if from user
+        \\ csrr t5, sstatus
+        \\ andi t5, t5, %[from_supervisor_bit]
+        \\ bnez t5, trapHandler.kernelSP
+        \\ ld sp, %[thread_stack_top_offset](t6)
+        \\ trapHandler.kernelSP:
+
+        \\ addi sp, sp, -%[regs_size]
 
         ++ store_xreg_asm ++
 
-        // store user tp
-        \\ csrrw t0, sscratch, tp
-        \\ sd t0, %[tp_offset](x1)
-        // store user x1
-        \\ ld t0, %[cpu_scratch_offset](tp)
-        \\ sd t0, %[x1_offset](x1)
-
-        // load top of kernel stack
-        \\ csrr t0, sstatus
-        \\ andi t0, t0, %[from_supervisor_bit]
-        \\ bnez t0, trapHandler.end
-        \\ ld sp, %[stack_end_offset](x1)
+        \\ mv a0, sp
 
         // jump to inner handler
-        \\ trapHandler.end:
         \\ j trapHandlerInner
-        :: [stack_end_offset] "i" (@offsetOf(Thread, "kernel_stack_top")),
+        :: [thread_stack_top_offset] "i" (@offsetOf(Thread, "kernel_stack_top")),
            [from_supervisor_bit] "i" (1 << @bitOffsetOf(csr.Status, "trap_from_supervisor")),
            [cpu_thread_offset] "i" (@offsetOf(Cpu, "thread")),
            [cpu_scratch_offset] "i" (@offsetOf(Cpu, "scratch")),
-           [x1_offset] "i" (Regs.xregOffset(1)),
-           [tp_offset] "i" (Regs.xregOffset(Regs.tp_idx)),
+           [regs_size] "i" (@sizeOf(Regs))
     );
-
 }
 
-export fn trapHandlerInner() noreturn {
+fn finalizeRegs(regs: *Regs) void {
+    regs.pc = csr.read(.sepc);
+    regs.status = csr.read(.sstatus);
+
+    regs.t5 = Cpu.current().scratch[0];
+    regs.t6 = Cpu.current().scratch[1];
+    regs.sp = Cpu.current().scratch[2];
+    regs.tp = csr.read(.sscratch);
+    csr.write(.sscratch, @intFromPtr(Cpu.current()));
+
+    const cause = csr.read(.scause);
+    // make pc point to next, not current, instruction
+    if (cause == .ecall_from_u_mode) regs.pc += 4; 
+    // assume all breakpoint are encoded as c.ebreak
+    if (cause == .breakpoint) regs.pc += 2; 
+} 
+
+export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
     const thread = Thread.current();
+
+    finalizeRegs(regs);
 
     const cause = csr.read(.scause);
     const tval = csr.read(.stval);
-    thread.regs.pc = csr.read(.sepc);
-    thread.regs.status = csr.read(.sstatus);
-
-    // make pc point to next, not current, instruction
-    if (cause == .ecall_from_u_mode) thread.regs.pc += 4; 
-    // assume all breakpoint are encoded as c.ebreak
-    if (cause == .breakpoint) thread.regs.pc += 2; 
 
     if (cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(cause)));
 
-    if (thread.regs.status.trap_from_supervisor and !cause.isInterrupt()) {
-        if ((cause == .store_page_fault or cause == .load_page_fault) and !mem.isKernelAddr(tval)) {
-            std.debug.panic("todo: user memory fault at {x} (addr: {})", .{thread.regs.pc, tval});
-        }
+    std.log.debug("{f} trap {} at {x}", .{thread.id, cause, regs.pc});
 
-        std.debug.panicExtra(null, "kernel exception {} at {x} (stval: {x})", .{cause, thread.regs.pc, csr.read(.stval)});
+    if (regs.status.trap_from_supervisor and !cause.isInterrupt()) {
+        std.debug.panicExtra(regs.pc, "kernel exception {} at {x} (tval: {x})", .{cause, regs.pc, tval});
     }
 
     switch (cause) {
         .ecall_from_u_mode => {
-            const args: [6]usize = thread.regs.x[Regs.a0_idx+1..Regs.a0_idx+7].*;
-            const num: syscall.Number = @enumFromInt(thread.regs.x[Regs.a0_idx]);
-            thread.regs.x[Regs.a0_idx] = syscall.do(num, args);
-            ret();
+            const args: [6]usize = .{
+                regs.a1, regs.a2, regs.a3,
+                regs.a4, regs.a5, regs.a6,
+            };
+            const num: syscall.Number = @enumFromInt(regs.a0);
+            regs.a0 = syscall.do(num, args);
         },
 
-        .timer_interrupt => Thread.schedule.timerInterrupt(),
+        .timer_interrupt => {
+            Thread.schedule.timerInterrupt();
+        },
 
         .external_interrupt => {
             irq.do();
-            ret();
         },
 
         else => std.debug.panicExtra(
@@ -107,28 +155,26 @@ export fn trapHandlerInner() noreturn {
             .{cause, csr.read(.stval), thread.id}
         )
     }
+
+    ret(regs);
 }
 
 /// Switch to user mode / return from exception/syscall
-pub fn ret() noreturn {
-    const thread = Thread.current();
-
-    csr.write(.sepc, thread.regs.pc);
-    csr.write(.sstatus, @bitCast(thread.regs.status));
+pub fn ret(regs: *Regs) noreturn {
+    csr.write(.sepc, regs.pc);
+    csr.write(.sstatus, @bitCast(regs.status));
 
     comptime var restore_regs_asm: []const u8 = "";
-
-    comptime {
-        for (0..32) |i| {
-            const offset = Regs.xregOffset(i);
-            restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld x{}, {}(x31)\n", .{i, offset});
-        }
+    inline for (restore_xregs) |reg| {
+        restore_regs_asm = restore_regs_asm ++ std.fmt.comptimePrint("ld {s}, {}(t6)\n", .{reg, @offsetOf(Regs, reg)});
     }
+
+    std.log.debug("{x} {x} {x}", .{regs.pc, regs.ra, regs.sp});
 
     asm volatile (
         restore_regs_asm ++
         \\ sret
-        :: [s] "{x31}" (Thread.current())
+        :: [x] "{t6}" (regs)
     );
 
     unreachable;

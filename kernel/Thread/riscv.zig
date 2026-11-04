@@ -9,7 +9,37 @@ const Cpu = kernel.Cpu;
 const debug = kernel.debug;
 
 pub const Regs = struct {
-    x: [32]usize,
+    ra: usize,
+    sp: usize,
+    gp: usize,
+    tp: usize,
+    t0: usize,
+    t1: usize,
+    t2: usize,
+    s0: usize,
+    s1: usize,
+    a0: usize,
+    a1: usize,
+    a2: usize,
+    a3: usize,
+    a4: usize,
+    a5: usize,
+    a6: usize,
+    a7: usize,
+    s2: usize,
+    s3: usize,
+    s4: usize,
+    s5: usize,
+    s6: usize,
+    s7: usize,
+    s8: usize,
+    s9: usize,
+    s10: usize,
+    s11: usize,
+    t3: usize,
+    t4: usize,
+    t5: usize,
+    t6: usize,
     pc: VirtAddr,
     status: csr.Status,
 
@@ -46,11 +76,6 @@ pub const Regs = struct {
 
     pub fn setResult(regs: *Regs, val: usize) void {
         regs.x[a0_idx] = val;
-    }
-
-    /// Offset of thread.regs.x[i]
-    pub inline fn xregOffset(i: usize) usize {
-        return @offsetOf(Thread, "regs") + @offsetOf(Regs, "x") + i*@sizeOf(usize);
     }
 };
 

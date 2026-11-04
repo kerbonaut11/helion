@@ -15,7 +15,7 @@ var thread_list: @import("helion").HandleList(*Thread, Thread.Id)  = .empty;
 
 /// Returns next thread the scheduler wants to run
 /// May return current thread
-pub fn getNextThread() *Thread {
+pub fn tryGetNextThread() ?*Thread {
     const current = Thread.current();
 
     lock.aquire();
@@ -42,9 +42,15 @@ pub fn getNextThread() *Thread {
         lowest_balance = thread.getTimeBalance();
     }
 
-    if (lowest_balanced_thread) |t| return t;
+    return lowest_balanced_thread;
+}
 
-    @panic("todo handle no threads");
+pub fn getNextThread() *Thread {
+    while (true) {
+        if (tryGetNextThread()) |t| return t;
+        std.log.debug("no active threads, waiting for interrupt", .{});
+        trap.waitForInterrupt();
+    }
 }
 
 pub fn yield() void {
@@ -71,7 +77,7 @@ pub fn threadById(id: Thread.Id) !*Thread {
     return thread_list.get(id) orelse return error.ThreadNotFound;
 }
 
-pub fn timerInterrupt() noreturn {
+pub fn timerInterrupt() void {
     const current = Thread.current();
 
     current.time_balance += timeToBalance(getTime() - current.active_time_stamp);
@@ -80,8 +86,6 @@ pub fn timerInterrupt() noreturn {
     setTimer();
 
     yield();
-
-    trap.@"return"();
 }
 
 fn setTimer() void {

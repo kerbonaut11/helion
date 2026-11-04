@@ -13,7 +13,7 @@ id: Id,
 thread: ?*Thread,
 
 /// Temporary storage for trap handler
-scratch: [2]usize = @splat(0),
+scratch: [3]usize = @splat(0),
 
 /// Initialize current cpu
 pub fn init() !void {
@@ -43,7 +43,7 @@ fn setCurrentPointer(cpu: *Cpu) void {
     }
 }
 
-pub fn current() *Cpu {
+pub inline fn current() *Cpu {
     return switch (kernel.arch) {
         .riscv => asm("" : [tp] "={tp}" (->*Cpu)),
     };

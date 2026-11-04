@@ -36,10 +36,6 @@ id: Id,
 /// Can only run in kernel mode
 kernel_worker: bool = false,
 
-/// Register values at last trap
-/// Has pc: VirtAddr field containing source address of trap
-regs: arch.Regs,
-
 addr_space: ?*AddrSpace,
 
 /// Start of the kernel stack
@@ -100,7 +96,6 @@ pub fn init(options: InitOptions) !*Thread {
         .addr_space = addr_space,
 
         .kernel_stack_top = stack_top,
-        .regs = .init(),
         .kernel_regs = .init(stack_top, options.func),
     };
 
@@ -123,12 +118,19 @@ pub fn initInitThread() !*Thread {
 pub const byId = schedule.threadById;
 
 pub fn runInitThread() !noreturn {
-    trap.@"return"();
+    const regs = Regs.init();
+    trap.@"return"(&regs);
 }
 
-pub fn current() *Thread {
+pub inline fn current() *Thread {
     return Cpu.current().thread.?;
 }
+
+pub fn setState(thread: *Thread, new: WaitState) void {
+    thread.switch_lock.aquire();
+    thread.wait_state = new;
+    thread.switch_lock.release();
+} 
 
 
 /// Make thread new current thread and run it
