@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const Thread = kernel.Thread;
 
 /// Writer used for logging
 pub var log_writer: std.Io.Writer = .{
@@ -47,10 +48,9 @@ pub fn logFn(
 }
 
 pub fn panicFn(msg: []const u8, return_addr: ?usize) noreturn {
+    log_writer.print("panic: {f} {s}", .{Thread.current().id, msg}) catch {};
     if (return_addr) |addr| {
-        log_writer.print("panic: {s} at 0x{x}", .{msg, addr}) catch {};
-    } else {
-        log_writer.print("panic: {s}", .{msg}) catch {};
+        log_writer.print(" at {x}", .{addr}) catch {};
     }
     log_writer.flush() catch {};
 
