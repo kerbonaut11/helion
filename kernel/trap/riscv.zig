@@ -155,7 +155,7 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
 }
 
 /// Switch to user mode / return from exception/syscall
-pub fn ret(regs: *Regs) noreturn {
+pub fn ret(regs: *const Regs) noreturn {
     csr.write(.sepc, regs.pc);
     csr.write(.sstatus, @bitCast(regs.status));
 

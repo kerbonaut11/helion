@@ -48,16 +48,14 @@ pub const Regs = struct {
     pub const a0_idx = 10;
 
     pub fn init() Regs {
-        return .{
-            .pc = 0,
-            .x = @splat(0),
+        return std.mem.zeroInit(Regs, .{
             .status = csr.Status{
                 .supervisor_interrupt_enable = false,
                 .supervisor_interrupt_enable_prev = true,
                 .trap_from_supervisor = false,
                 .access_user_memory = true,
             },
-        };
+        });
     }
 
     pub fn setSP(regs: *Regs, sp: usize) void {
