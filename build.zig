@@ -107,7 +107,7 @@ fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
     });
 
     cmd.addArg("-drive");
-    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", image);
+    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", b.path("test.img"));
 
     cmd.addArgs(&.{"-device", "virtio-blk-device,drive=d0"});
     cmd.addArgs(&.{"-device", "virtio-gpu-device"});

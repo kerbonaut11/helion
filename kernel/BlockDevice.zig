@@ -74,6 +74,8 @@ pub fn probePartitions(block_device: *BlockDevice) !void {
     try initSinglePartition(block_device, &partitions);
 
     block_device.partitions = partitions.items;
+
+    for (block_device.partitions) |*p| try p.probeFs(); 
 }
 
 /// Fallback for no partitioning scheme 
@@ -87,7 +89,9 @@ fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(Pa
 
 fn printInitInfo(block_device: *BlockDevice) void {
     std.log.info("added block device {s}", .{block_device.name});
+
     for (block_device.partitions) |p| {
-        std.log.info("partition {s}", .{p.name});
+        const fs_name = if (p.file_system) |x| x.name else "raw";
+        std.log.info("partition {s} {s}", .{p.name, fs_name});
     }
 }
