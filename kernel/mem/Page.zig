@@ -10,16 +10,93 @@ const PhysAddr = kernel.mem.PhysAddr;
 const Page = @This();
 
 /// Sparsely mapped array, indexed by pfn
-pub var pages: [*]Page = @ptrFromInt(mem.page_array);
+pub var pages: [*]Data = @ptrFromInt(mem.page_array);
 
 var lock: Mutex = .{};
-var free_head: ?u32 = null;
+var free_head: Page = .nil;
 
-/// When used holds number of refrences to the page
-/// When free holds idx of next page in free-list of the same region
-refcount_or_next: Atomic(u32),
+pub const Data = struct {
+    ref_count: Atomic(u32) = .init(1),
+    flags: Atomic(u32) = .init(0),
+    state: union {
+        allocated: void,
+        free: struct{next: Page},
+    },
 
-pub const nil_idx = std.math.maxInt(u32);
+    pub fn initFree() Data {
+        return .{
+            .state = .{.free = .{.next = .nil}}
+        };
+    }
+
+    pub fn initAllocated() Data {
+        return .{
+            .state = .{.allocated = {}}
+        };
+    }
+};
+
+pfn: u32,
+
+pub const nil = Page{.pfn = std.math.maxInt(u32)};
+
+pub fn isNil(page: Page) bool {
+    return page.pfn == nil.pfn;
+}
+
+pub fn getData(page: Page) *Data {
+    return &pages[page.pfn];
+}
+
+pub fn addRef(page: Page) Page {
+    _ = page.getData().ref_count.fetchAdd(1, .monotonic);
+    return page;
+}
+
+pub fn releaseRef(page: Page) void {
+    if (page.getData().ref_count.fetchSub(1, .monotonic) == 1) {
+        free(page);
+    }
+}
+
+pub fn fromPhys(addr: mem.PhysAddr) Page {
+    return .{.pfn = @divExact(addr, mem.page_size)};
+}
+
+pub fn physAddr(page: Page) PhysAddr {
+    return page.pfn * mem.page_size;
+}
+
+fn freeListAdd(page: Page) void {
+    page.getData().state = .{.free = .{.next = free_head}};
+    free_head = page;
+}
+
+fn freeListPop() ?Page {
+    if (free_head.isNil()) return null;
+    const page = free_head;
+    free_head = page.getData().state.free.next;
+    return page;
+}
+
+pub fn alloc() !Page {
+    lock.aquire();
+    defer lock.release();
+
+    const page = freeListPop() orelse return error.OutOfMemory;
+    page.getData().* = .initAllocated();
+    return page;
+} 
+
+fn free(page: Page) void {
+    lock.aquire();
+    defer lock.release();
+
+    page.getData().* = .initFree();
+
+    freeListAdd(page);
+} 
+
 
 pub fn initAllocator() !void {
     var last_mapped_array_page: usize = 0;
@@ -52,70 +129,8 @@ pub fn initAllocator() !void {
             if (new_pfn >= kernel_start_pfn and new_pfn <= kernel_end_pfn) continue;
 
             pages[new_pfn] = .initFree();
-            freeListAdd(@intCast(new_pfn));
+            freeListAdd(Page{.pfn = @intCast(new_pfn)});
         }
     }
 }
 
-pub fn initFree() Page {
-    return .{
-        .refcount_or_next = .init(0),
-    };
-}
-
-pub fn fromPhys(addr: usize) *Page {
-    for (mem.phys.regions) |*r| {
-        if (r.contains(addr)) return r.pageFromAddr(addr);
-    }
-
-    unreachable;
-}
-
-pub fn addRef(page: *Page) *Page {
-    page.refcount_or_next.fetchAdd(1, .monotonic);
-    return page;
-}
-
-pub fn releaseRef(page: *Page) void {
-    if (page.refcount_or_next.fetchSub(1, .monotonic) == 0) {
-        freeListAdd(page.pfn());
-    }
-}
-
-pub fn pfn(page: *Page) usize {
-    return @as([*]Page, @ptrCast(page)) - pages;
-}
-
-pub fn physAddr(page: *Page) PhysAddr {
-    return page.pfn() * mem.page_size;
-}
-
-fn freeListAdd(page_idx: u32) void {
-    pages[page_idx].refcount_or_next.raw = free_head orelse nil_idx;
-    free_head = page_idx;
-}
-
-fn freeListPop() ?*Page {
-    const head = free_head orelse return null;
-    const page = &pages[head];
-
-    free_head = page.refcount_or_next.raw;
-    if (free_head == nil_idx) free_head = null;
-    page.refcount_or_next.raw = 1;
-
-    return page;
-}
-
-pub fn alloc() !*Page {
-    lock.aquire();
-    defer lock.release();
-
-    return freeListPop() orelse error.OutOfMemory;
-} 
-
-pub fn free(page: *Page) void {
-    lock.aquire();
-    defer lock.release();
-
-    freeListAdd(page.physAddr() / mem.page_size);
-} 
