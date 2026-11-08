@@ -24,8 +24,8 @@ pub inline fn blockSize(partition: *Partition) usize {
     return partition.block_device.blockSize();
 }
 
-pub fn defaultName(num: usize) ![]const u8 {
-    return std.fmt.allocPrint(gpa, "p{}", .{num});
+pub fn defaultName(block_device: *BlockDevice, num: usize) ![]const u8 {
+    return std.fmt.allocPrint(gpa, "{s}p{}", .{block_device.name, num});
 }
 
 pub fn submitNonBlocking(partition: *Partition, request: *Request) !void {
@@ -44,19 +44,23 @@ pub inline fn submitAndWait(partition: *Partition, request: Request) Request.Res
     try partition.block_device.submitAndWait(r);
 }
 
+pub fn initBuffer(partition: *Partition, block: u64, size: usize) !*BlockDevice.Buffer {
+    return try .init(partition.block_device, block+partition.start_block, size);
+}
+
+
+pub fn probeFs(partition: *Partition) void {
+    tryProbeFs(partition) catch |err| {
+        std.log.err("can't initialize fs for partition {s}: {}", .{partition.name, err});
+    };
+}
 
 /// Check magic in first page for each FS and initialize FileSystem for matching
-pub fn probeFs(partition: *Partition) !void {
-    const first_page = try mem.allocPage();
-
-    try partition.submitAndWait(.{
-        .op = .read,
-        .block = 0,
-        .buffers = &.{.{
-            .addr = first_page,
-            .size = mem.page_size,
-        }},
-    });
+/// Each fs is passed first mem.page_size bytes of partition in a locked buffer
+pub fn tryProbeFs(partition: *Partition) !void {
+    const first_page = try partition.initBuffer(0, mem.page_size);
+    first_page.lock.aquire();
+    defer first_page.lock.release();
 
     probe: {
         if (try partition.probeFsInner(first_page, fs.ext2.FileSystem)) break :probe;
@@ -65,7 +69,7 @@ pub fn probeFs(partition: *Partition) !void {
     } 
 }
 
-fn probeFsInner(partition: *Partition, first_page: mem.PhysAddr, comptime Fs: type) !bool {
+fn probeFsInner(partition: *Partition, first_page: *BlockDevice.Buffer, comptime Fs: type) !bool {
     partition.file_system = Fs.init(partition, first_page) catch |err| {
         return if (err == error.BadMagic) false else err;
     };

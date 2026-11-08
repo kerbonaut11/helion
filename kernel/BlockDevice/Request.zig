@@ -51,7 +51,7 @@ pub const Iterator = struct {
 
         const res = Item {
             .start_block = iter.current_block,
-            .num_blocks = iter.block_device.addrToBlock(buffer.size),
+            .num_blocks = iter.block_device.bytesToBlock(buffer.size),
             .buf_addr = buffer.addr,
         };
 

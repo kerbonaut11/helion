@@ -15,9 +15,8 @@ var lock: Mutex = .{};
 var free_head: Page.Optional = .nil;
 
 pub const Data = extern union {
-    allocated: extern struct{ref_count : Atomic(u32)},
+    allocated: extern struct{ref_count: Atomic(u16)},
     free: extern struct{next: Page.Optional},
-    cache: mem.PageCache.PageData,
 
     pub fn initFree() Data {
         return .{.free = .{.next = .nil}};
@@ -45,6 +44,10 @@ pub const Page = extern struct {
         pub fn unwrap(page: Optional) ?Page {
             if (page.isNil()) return null;
             return page.page;
+        }
+
+        pub fn eq(a: Optional, b: anytype) bool {
+            return a.page.pfn == @as(u32, @bitCast(b));
         }
     };
 

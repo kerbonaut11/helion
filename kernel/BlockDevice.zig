@@ -5,6 +5,7 @@ const Thread = kernel.Thread;
 
 pub const Partition  = @import("BlockDevice/Partition.zig");
 pub const Request  = @import("BlockDevice/Request.zig");
+pub const Buffer = @import("BlockDevice/Buffer.zig");
 pub const Virtio = @import("driver/blk/virtio/Device.zig");
 
 const BlockDevice = @This();
@@ -52,7 +53,7 @@ pub fn upcast(base: *BlockDevice, comptime T: type) *T {
     return @fieldParentPtr("blk", base);
 }
 
-pub inline fn addrToBlock(block_device: *BlockDevice, addr: usize) usize {
+pub inline fn bytesToBlock(block_device: *BlockDevice, addr: usize) usize {
     return @shrExact(addr, block_device.block_size_log2);
 }
 
@@ -75,13 +76,13 @@ pub fn probePartitions(block_device: *BlockDevice) !void {
 
     block_device.partitions = partitions.items;
 
-    for (block_device.partitions) |*p| try p.probeFs(); 
+    for (block_device.partitions) |*p| p.probeFs(); 
 }
 
 /// Fallback for no partitioning scheme 
 fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(Partition)) !void {
     try partitions.append(gpa, .{
-        .name = try Partition.defaultName(0),
+        .name = try Partition.defaultName(block_device, 0),
         .block_device = block_device,
         .start_block = 0,
     });
