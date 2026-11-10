@@ -132,8 +132,9 @@ pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     const Args = std.meta.ArgsTuple(@TypeOf(f));
     var args: Args = undefined;
 
-    inline for (@typeInfo(Args).@"struct".fields, 0..) |field, i| {
-        args[i] = helion.syscall.fromWord(field.type, params[i]);
+    const type_info = @typeInfo(Args).@"struct";
+    inline for (type_info.field_types, 0..) |field, i| {
+        args[i] = helion.syscall.fromWord(field, params[i]);
     }
 
     const res = @call(.auto, f, args);

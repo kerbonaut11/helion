@@ -90,7 +90,7 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
         .install_subdir = "docs",
     });
 
-    const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .bin});
+    const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .binary});
 
     return bin.getOutput();
 }
