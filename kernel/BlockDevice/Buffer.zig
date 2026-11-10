@@ -1,4 +1,4 @@
-//! View of part of block device that is bufferd in memory
+//! View of block of block device that is bufferd in memory
 //! Used in file system driver for metadata but not file data
 
 const std = @import("std");
@@ -7,29 +7,47 @@ const gpa = kernel.gpa;
 const mem = kernel.mem;
 const Page = kernel.mem.Page;
 const Mutex = kernel.sync.Mutex;
-const BlockDevice = kernel.BlockDevice;
+const Partition = kernel.BlockDevice.Partition;
+const PhysAddr = kernel.mem.PhysAddr;
 const Buffer = @This();
 
 /// Needed for all reads/writes
 lock: Mutex = .{},
-parts: []Part,
+blocks: []Block,
 block: u64,
-block_device: *BlockDevice,
+partition: *Partition,
 
-const Part = struct {
-    page: Page.Optional = .nil,
+const Block = struct {
+    addr: PhysAddr = 0,
+    present: bool = false,
     dirty: bool = false,
+
+    pub fn init() !Block {
+        return .{
+            .addr = try mem.allocPage(),
+            .present = true,
+            .dirty = false,
+        };
+    }
 };
 
-pub fn init(block_device: *BlockDevice, block: u64, size: usize) !*Buffer {
-    const parts = try gpa.alloc(Part, mem.alignToNextPage(size)/mem.page_size);
-    @memset(parts, .{});
+pub fn beginAccess(buffer: *Buffer) void {
+    buffer.lock.aquire();
+}
+
+pub fn endAcces(buffer: *Buffer) void {
+    buffer.lock.release();
+}
+
+pub fn init(partition: *Partition, block: u64, num_blocks: u64) !*Buffer {
+    const blocks = try gpa.alloc(Block, num_blocks);
+    @memset(blocks, .{});
 
     const buffer = try gpa.create(Buffer);
     buffer.* = .{
-        .parts = parts,
+        .blocks = blocks,
         .block = block,
-        .block_device = block_device,
+        .partition = partition,
     };
 
     return buffer;
@@ -38,44 +56,42 @@ pub fn init(block_device: *BlockDevice, block: u64, size: usize) !*Buffer {
 /// Offset in bytes, wraps getBytes
 pub fn getSlice(buffer: *Buffer, comptime T: type, offset: usize, n: usize) !T {
     const type_info = @typeInfo(T).pointer; 
-    const bytes = try buffer.getBytes(!type_info.is_const, offset, n*@sizeOf(type_info.child));
+    const bytes = try buffer.getBytes(!type_info.attrs.@"const", offset, n*@sizeOf(type_info.child));
     return @ptrCast(@alignCast(bytes));
 }
 
 /// Offset in bytes, wraps getBytes
 pub fn getPtr(buffer: *Buffer, comptime T: type, offset: usize) !T {
     const type_info = @typeInfo(T).pointer; 
-    const bytes = try buffer.getBytes(!type_info.is_const, offset, @sizeOf(type_info.child));
+    const bytes = try buffer.getBytes(!type_info.attrs.@"const", offset, @sizeOf(type_info.child));
     return @ptrCast(@alignCast(bytes.ptr));
 }
 
-/// Returns bytes of single page, that is loaded if not present
+/// Returns bytes of single block, that is loaded if not present
 pub fn getBytes(buffer: *Buffer, write: bool, offset: usize, len: usize) ![]u8 {
-    const page = try buffer.getPage(write, mem.alignToPage(offset));
-    const page_bytes = mem.physToPtr([*]u8, page.physAddr())[0..mem.page_size];
-    return page_bytes[(offset % mem.page_size)..][0..len];
+    const block = try buffer.getBlock(write, buffer.partition.bytesToBlock(offset));
+    const block_bytes = mem.physToPtr([*]u8, block)[0..mem.page_size];
+    return block_bytes[(offset % buffer.partition.blockSize())..][0..len];
 }
 
-/// Loads page into buffer if not present, sets dirty if write
-pub fn getPage(buffer: *Buffer, write: bool, idx: usize) !Page {
-    const part: *Part = &buffer.parts[idx];
-    part.dirty |= write;
+/// Loads block into buffer if not present, sets dirty if write
+pub fn getBlock(buffer: *Buffer, write: bool, idx: usize) !PhysAddr {
+    const block: *Block = &buffer.blocks[idx];
+    block.dirty |= write;
 
-    if (part.page.unwrap()) |page| return page;
+    if (!block.present) {
+        block.* = try .init();
 
-    const page = try Page.alloc();
+        try buffer.partition.submitAndWait(.{
+            .op = .read,
+            .buffers = &.{.{
+                .addr = block.addr,
+                .size = buffer.partition.blockSize(),
+            }},
+            .block = buffer.block + idx,
+        });
+    }
 
-    try buffer.block_device.submitAndWait(.{
-        .op = .read,
-        .buffers = &.{.{
-            .addr = page.physAddr(),
-            .size = mem.page_size,
-        }},
-        .block = buffer.block + buffer.block_device.bytesToBlock(idx * mem.page_size),
-    });
-
-    part.page = .init(page);
-
-    return page;
+    return block.addr;
 }
 

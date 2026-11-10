@@ -30,7 +30,14 @@ pub fn submit(block_device: *BlockDevice, request: *Request) void {
     }
 }
 
+fn logRequest(block_device: *BlockDevice, request: *Request) void {
+    if (true) return;
+
+    std.log.debug("request {} at block {} to {s}", .{request.op, request.block, block_device.name});
+}
+
 pub fn submitNonBlocking(block_device: *BlockDevice, request: *Request) SubmitError!void {
+    block_device.logRequest(request);
     request.block_device = block_device;
     try block_device.vtable.submit_request(block_device, request);
 }
@@ -84,7 +91,8 @@ fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(Pa
     try partitions.append(gpa, .{
         .name = try Partition.defaultName(block_device, 0),
         .block_device = block_device,
-        .start_block = 0,
+        .start_phys_block = 0,
+        .block_size_log2 = block_device.block_size_log2,
     });
 }
 

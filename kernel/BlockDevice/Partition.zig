@@ -1,4 +1,5 @@
 //! Part of BlockDevice
+//! Can has bigger 'logical' block size than 'physical' size of BlockDevice blocks
 
 const std = @import("std");
 const kernel = @import("kernel");
@@ -14,40 +15,57 @@ const Partition = @This();
 block_device: *BlockDevice,
 file_system: ?*FileSystem = null,
 name: []const u8,
-start_block: u64,
+start_phys_block: u64,
+logical_per_physical_log2: std.math.Log2Int(usize) = 0,
+block_size_log2: std.math.Log2Int(usize), 
 
-pub inline fn addrToBlock(partition: *Partition, addr: usize) usize {
-    return partition.block_device.addrToBlock(addr);
+pub inline fn bytesToBlock(partition: *Partition, addr: usize) u64 {
+    return @shrExact(addr, partition.block_size_log2);
+}
+
+pub inline fn bytesToBlockRound(partition: *Partition, addr: usize) u64 {
+    return addr >> partition.block_size_log2;
+}
+
+pub inline fn logicalToPhysicalBlock(partition: *Partition, logical: u64) u64 {
+    return logical << partition.logical_per_physical_log2;
 }
 
 pub inline fn blockSize(partition: *Partition) usize {
     return partition.block_device.blockSize();
 }
 
+pub fn setBlockSize(partition: *Partition, size: usize) !void {
+    if (!std.math.isPowerOfTwo(size) or size < partition.block_device.blockSize()) return error.BadFs;
+
+    partition.block_size_log2 = std.math.log2_int(usize, size);
+    partition.logical_per_physical_log2 = partition.block_size_log2 - partition.block_device.block_size_log2;
+}
+
 pub fn defaultName(block_device: *BlockDevice, num: usize) ![]const u8 {
     return std.fmt.allocPrint(gpa, "{s}p{}", .{block_device.name, num});
 }
 
+fn adjustRequest(partition: *Partition, request: *Request) void {
+    request.block = partition.logicalToPhysicalBlock(request.block);
+    request.block += partition.start_phys_block;
+}
+
 pub fn submitNonBlocking(partition: *Partition, request: *Request) !void {
-    request.block += partition.start_block;
+    partition.adjustRequest(request);
     try partition.block_device.submitNonBlocking(request);
 }
 
 pub fn submit(partition: *Partition, request: *Request) void {
-    request.block += partition.start_block;
+    partition.adjustRequest(request);
     try partition.block_device.submit(request);
 }
 
 pub inline fn submitAndWait(partition: *Partition, request: Request) Request.Result {
     var r = request;
-    r.block += partition.start_block;
+    partition.adjustRequest(&r);
     try partition.block_device.submitAndWait(r);
 }
-
-pub fn initBuffer(partition: *Partition, block: u64, size: usize) !*BlockDevice.Buffer {
-    return try .init(partition.block_device, block+partition.start_block, size);
-}
-
 
 pub fn probeFs(partition: *Partition) void {
     tryProbeFs(partition) catch |err| {
@@ -58,9 +76,16 @@ pub fn probeFs(partition: *Partition) void {
 /// Check magic in first page for each FS and initialize FileSystem for matching
 /// Each fs is passed first mem.page_size bytes of partition in a locked buffer
 pub fn tryProbeFs(partition: *Partition) !void {
-    const first_page = try partition.initBuffer(0, mem.page_size);
-    first_page.lock.aquire();
-    defer first_page.lock.release();
+    const first_page = try mem.allocPage();
+
+    try partition.submitAndWait(.{
+        .op = .read,
+        .block = 0,
+        .buffers = &.{.{
+            .addr = first_page,
+            .size = mem.page_size,
+        }},
+    });
 
     probe: {
         if (try partition.probeFsInner(first_page, fs.ext2.FileSystem)) break :probe;
@@ -69,7 +94,7 @@ pub fn tryProbeFs(partition: *Partition) !void {
     } 
 }
 
-fn probeFsInner(partition: *Partition, first_page: *BlockDevice.Buffer, comptime Fs: type) !bool {
+fn probeFsInner(partition: *Partition, first_page: mem.PhysAddr, comptime Fs: type) !bool {
     partition.file_system = Fs.init(partition, first_page) catch |err| {
         return if (err == error.BadMagic) false else err;
     };

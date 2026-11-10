@@ -4,10 +4,12 @@ const gpa = kernel.gpa;
 const mem = kernel.mem;
 const fs = kernel.fs;
 const BlockDevice = kernel.BlockDevice;
+const Buffer = kernel.BlockDevice.Buffer;
 const Partition = kernel.BlockDevice.Partition;
+const BlockGroup = kernel.fs.ext2.BlockGroup;
 const FileSystem = @This();
 
-const SuperBlock = extern struct {
+pub const SuperBlock = extern struct {
     /// offset from start of partition
     pub const offset = 1024;
     pub const magic_val = 0xef53;
@@ -44,6 +46,10 @@ const SuperBlock = extern struct {
         const by_inodes = std.math.divCeil(u32, super_block.total_inodes, super_block.inodes_per_block_group) catch return error.BadFs;
         return @max(by_blocks, by_inodes);
     }
+
+    fn blockSize(super_block: *const SuperBlock) usize {
+        return @as(usize, 1024) << @truncate(super_block.extra_block_size);
+    }
 };
 
 comptime {
@@ -51,22 +57,47 @@ comptime {
 }
 
 interface: fs.FileSystem,
-super_block: *SuperBlock,
-super_block_buffer: *BlockDevice.Buffer,
 
-pub fn init(partition: *Partition, first_page: *BlockDevice.Buffer) !*fs.FileSystem {
-    const super_block = try first_page.getPtr(*SuperBlock, SuperBlock.offset);
+partition: *Partition,
+
+super_block: *SuperBlock,
+/// Permanently locked
+super_block_buffer: *Buffer,
+
+block_groups: []BlockGroup,
+/// Permanently locked
+block_group_desc_buffer: *Buffer,
+
+pub fn init(partition: *Partition, first_page: usize) !*fs.FileSystem {
+    const super_block = mem.physToPtr(*const SuperBlock, first_page + SuperBlock.offset);
 
     if (super_block.magic != SuperBlock.magic_val) return error.BadMagic;
+    try partition.setBlockSize(super_block.blockSize());
+
+    const super_block_buffer = try Buffer.init(partition, 0, 2);
+    super_block_buffer.beginAccess();
+    const super_block_buffered = try super_block_buffer.getPtr(*SuperBlock, SuperBlock.offset);
+
+    const block_group_desc_buffer = try Buffer.init(partition, 2, 1);
+    block_group_desc_buffer.beginAccess();
 
     const file_system = try gpa.create(FileSystem);
     file_system.* = .{
-        .interface = try .init(partition, "ext2", @as(usize, 1024) << @truncate(super_block.extra_block_size)),
-        .super_block = super_block,
-        .super_block_buffer = first_page,
+        .interface = .{
+            .name = "ext2",
+        },
+        .partition = partition,
+        .super_block = super_block_buffered,
+        .super_block_buffer = super_block_buffer,
+        .block_group_desc_buffer = block_group_desc_buffer,
+        .block_groups = &.{},
     };
 
-    std.log.debug("{}", .{super_block});
+    file_system.block_groups = try gpa.alloc(BlockGroup, try file_system.super_block.blockGroups());
+    for (file_system.block_groups, 0..) |*block_group, i| {
+        block_group.* = try .init(file_system, i);
+    }
 
     return &file_system.interface;
 }
+
