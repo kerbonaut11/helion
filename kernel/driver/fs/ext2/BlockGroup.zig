@@ -5,8 +5,8 @@ const Buffer = kernel.BlockDevice.Buffer;
 const BlockGroup = @This();
 
 pub const Desc = extern struct {
-    block_bitmap_block: u32,
-    inode_bitmap_block: u32,
+    block_bit_set_block: u32,
+    inode_bit_set_block: u32,
     inode_table_block: u32,
     free_blocks: u16,
     free_inodes: u16,
@@ -16,9 +16,16 @@ pub const Desc = extern struct {
 
 idx: usize,
 desc: *Desc,
+inode_bit_set: Buffer.BitSet,
+block_bit_set: Buffer.BitSet,
 
 pub fn init(file_system: *FileSystem, idx: usize) !BlockGroup {
     const desc = try file_system.block_group_desc_buffer.getPtr(*Desc, @sizeOf(Desc)*idx);
 
-    return .{.idx = idx, .desc = desc};
+    return .{
+        .idx = idx,
+        .desc = desc,
+        .inode_bit_set = try Buffer.BitSet.init(file_system.partition, desc.inode_bit_set_block, file_system.super_block.inodes_per_block_group),
+        .block_bit_set = try Buffer.BitSet.init(file_system.partition, desc.block_bit_set_block, file_system.super_block.blocks_per_block_group),
+    };
 }

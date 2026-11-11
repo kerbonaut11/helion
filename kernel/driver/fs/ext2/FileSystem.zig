@@ -98,6 +98,28 @@ pub fn init(partition: *Partition, first_page: usize) !*fs.FileSystem {
         block_group.* = try .init(file_system, i);
     }
 
+    file_system.printInfo();
+
     return &file_system.interface;
 }
 
+
+pub fn printInfo(file_system: *FileSystem) void {
+    var free_inodes: usize = 0;
+    var free_blocks: usize = 0;
+
+    for (file_system.block_groups) |block_group| {
+        free_inodes += block_group.desc.free_inodes;
+        free_blocks += block_group.desc.free_blocks;
+    }
+
+    const total_inodes = file_system.block_groups.len * file_system.super_block.inodes_per_block_group;
+    const total_blocks = file_system.block_groups.len * file_system.super_block.blocks_per_block_group;
+
+    std.log.info("{s}: {}/{} files, {}/{} blocks of {Bi}", .{
+        file_system.partition.name,
+        free_inodes, total_inodes,
+        free_blocks, total_blocks,
+        file_system.partition.blockSize(),
+    });
+} 

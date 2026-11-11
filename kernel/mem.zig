@@ -99,6 +99,9 @@ pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
     return @ptrFromInt(addr+phys_mirror_start);
 }
 
+pub fn divCeil(a: usize, b: usize) usize {
+    return std.math.divCeil(usize, a, b) catch unreachable;
+}
 pub const alignUp = helion.mem.alignUp;
 pub const alignDown = helion.mem.alignDown;
 pub const alignToPage = helion.mem.alignToPage;
