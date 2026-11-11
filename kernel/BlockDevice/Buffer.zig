@@ -95,3 +95,63 @@ pub fn getBlock(buffer: *Buffer, write: bool, idx: usize) !PhysAddr {
     return block.addr;
 }
 
+/// Array of bits backed by buffer
+pub const BitSet = struct {
+    bit_size: usize,
+    /// Number of set bits per block
+    pop_counts: []?usize,
+    buffer: *Buffer,
+
+    const SetElement = std.bit_set.IntegerBitSet(@bitSizeOf(usize));
+
+    pub fn init(partition: *Partition, block: u64, bit_size: u64) !BitSet {
+        const block_size = mem.divCeil(bit_size, partition.blockSize()*8);
+        const pop_counts = try gpa.alloc(?usize, block_size);
+        @memset(pop_counts, null);
+        return .{
+            .bit_size = bit_size,
+            .pop_counts = pop_counts,
+            .buffer = try Buffer.init(partition, block, block_size),
+        };
+    }
+
+    /// Toggle first bit with val
+    pub fn toggleFirst(bit_set: *BitSet, val: bool) !?usize {
+        bit_set.buffer.beginAccess();
+        defer bit_set.buffer.endAcces();
+
+        const block_size = bit_set.buffer.partition.blockSize();
+
+        for (0..bit_set.buffer.blocks.len) |block| {
+            const pop_count = try bit_set.getPopCount(block);
+
+            if ((val and pop_count == 0) or (!val and pop_count == block_size*8)) continue;
+
+            for (try bit_set.getBlock(block), 0..) |*elem, elem_idx| {
+                if (!val) elem.toggleAll();
+                defer if (!val) elem.toggleAll();
+
+                if (elem.toggleFirstSet()) |idx| return elem_idx*@bitSizeOf(SetElement) + idx;
+            }
+        } 
+
+        return null;
+    }
+
+    fn getPopCount(bit_set: *BitSet, block: usize) !usize {
+            if (bit_set.pop_counts[block]) |x| return x;
+
+            const data = try bit_set.getBlock(block);
+
+            var sum: usize = 0;
+            for (data) |elem| sum += elem.count();
+
+            bit_set.pop_counts[block] = sum;
+            return sum;
+    }
+
+    fn getBlock(bit_set: *BitSet, block: usize) ![]SetElement {
+        const block_size = bit_set.buffer.partition.blockSize();
+        return bit_set.buffer.getSlice([]SetElement, block * block_size, block_size / @sizeOf(SetElement));
+    }
+};
