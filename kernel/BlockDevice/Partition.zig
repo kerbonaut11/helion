@@ -23,8 +23,12 @@ pub inline fn bytesToBlock(partition: *Partition, addr: usize) u64 {
     return @shrExact(addr, partition.block_size_log2);
 }
 
-pub inline fn bytesToBlockRound(partition: *Partition, addr: usize) u64 {
+pub inline fn bytesToBlockRoundDown(partition: *Partition, addr: usize) u64 {
     return addr >> partition.block_size_log2;
+}
+
+pub inline fn bytesToBlockRoundUp(partition: *Partition, addr: usize) u64 {
+    return (addr >> partition.block_size_log2) + @intFromBool(@ctz(addr) >= partition.block_size_log2);
 }
 
 pub inline fn logicalToPhysicalBlock(partition: *Partition, logical: u64) u64 {
@@ -32,7 +36,7 @@ pub inline fn logicalToPhysicalBlock(partition: *Partition, logical: u64) u64 {
 }
 
 pub inline fn blockSize(partition: *Partition) usize {
-    return partition.block_device.blockSize();
+    return @as(usize, 1) << partition.block_size_log2;
 }
 
 pub fn setBlockSize(partition: *Partition, size: usize) !void {

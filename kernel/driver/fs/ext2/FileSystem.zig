@@ -7,6 +7,7 @@ const BlockDevice = kernel.BlockDevice;
 const Buffer = kernel.BlockDevice.Buffer;
 const Partition = kernel.BlockDevice.Partition;
 const BlockGroup = kernel.fs.ext2.BlockGroup;
+const Inode = kernel.fs.ext2.Inode;
 const FileSystem = @This();
 
 pub const SuperBlock = extern struct {
@@ -39,7 +40,8 @@ pub const SuperBlock = extern struct {
     major_version: u32,
     reserve_user: u16,
     reserve_group: u16,
-    pad: [1024-83]u8,
+    first_non_reserved_inode: u32,
+    inode_size: u16,
 
     fn blockGroups(super_block: *const SuperBlock) !usize {
         const by_blocks = std.math.divCeil(u32, super_block.total_blocks, super_block.blocks_per_block_group) catch return error.BadFs;
@@ -49,6 +51,10 @@ pub const SuperBlock = extern struct {
 
     fn blockSize(super_block: *const SuperBlock) usize {
         return @as(usize, 1024) << @truncate(super_block.extra_block_size);
+    }
+
+    pub fn inodeSize(super_block: *const SuperBlock) usize {
+        return if (super_block.major_version == 0) 128 else super_block.inode_size;
     }
 };
 

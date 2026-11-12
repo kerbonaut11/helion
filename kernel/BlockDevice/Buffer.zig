@@ -69,8 +69,8 @@ pub fn getPtr(buffer: *Buffer, comptime T: type, offset: usize) !T {
 
 /// Returns bytes of single block, that is loaded if not present
 pub fn getBytes(buffer: *Buffer, write: bool, offset: usize, len: usize) ![]u8 {
-    const block = try buffer.getBlock(write, buffer.partition.bytesToBlock(offset));
-    const block_bytes = mem.physToPtr([*]u8, block)[0..mem.page_size];
+    const block = try buffer.getBlock(write, buffer.partition.bytesToBlockRoundDown(offset));
+    const block_bytes = mem.physToPtr([*]u8, block)[0..buffer.partition.blockSize()];
     return block_bytes[(offset % buffer.partition.blockSize())..][0..len];
 }
 
