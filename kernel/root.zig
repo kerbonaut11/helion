@@ -23,6 +23,8 @@ pub const BlockDevice = @import("BlockDevice.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
 pub const AVLTree = @import("AVLTree.zig").AVLTree;
+pub const Namespace = @import("Namespace.zig");
+pub const Object = @import("Object.zig");
 pub fn Queue(comptime T: type) type {
     return std.PriorityQueue(T, void, struct{
         fn f(_: void, _: T, _: T) std.math.Order {return std.math.Order.eq;}
