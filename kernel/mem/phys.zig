@@ -14,16 +14,41 @@ pub var pages: [*]Data = @ptrFromInt(mem.page_array);
 var lock: Mutex = .{};
 var free_head: Page.Optional = .nil;
 
-pub const Data = extern union {
-    allocated: extern struct{ref_count: Atomic(u16)},
-    free: extern struct{next: Page.Optional},
+pub const Data = struct {
+    const Kind = enum {
+        free,
+        /// used for kernel heap, etc.
+        kernel, 
+    };
 
-    pub fn initFree() Data {
-        return .{.free = .{.next = .nil}};
+    kind: Kind,
+    /// Page offset in mapping
+    offset: u32,
+    /// Object containing page
+    mapping: union {
+        none: void,
+    },
+    extra: union {
+        kernel: void,
+        free: struct {next: Page.Optional},
+    },
+
+    pub fn initFree(next: Page.Optional) Data {
+        return .{
+            .kind = .free,
+            .offset = undefined,
+            .mapping = .{.none = {}},
+            .extra = .{.free = .{.next = next}}
+        };
     }
 
-    pub fn initAllocated() Data {
-        return .{.allocated = .{.ref_count = .init(1)}};
+    pub fn initKernel() Data {
+        return .{
+            .kind = .kernel,
+            .offset = undefined,
+            .mapping = .{.none = {}},
+            .extra = .{.kernel = {}}
+        };
     }
 };
 
@@ -54,19 +79,8 @@ pub const Page = extern struct {
     pfn: u32,
 
 
-    pub fn getData(page: Page) *Data {
+    pub fn data(page: Page) *Data {
         return &pages[page.pfn];
-    }
-
-    pub fn addRef(page: Page) Page {
-        _ = page.getData().allocated.ref_count.fetchAdd(1, .monotonic);
-        return page;
-    }
-
-    pub fn releaseRef(page: Page) void {
-        if (page.getData().allocated.ref_count.fetchSub(1, .monotonic) == 1) {
-            free(page);
-        }
     }
 
     pub fn fromPhys(addr: mem.PhysAddr) Page {
@@ -78,13 +92,13 @@ pub const Page = extern struct {
     }
 
     fn freeListAdd(page: Page) void {
-        page.getData().* = .{.free = .{.next = free_head}};
+        page.data().* = .initFree(free_head);
         free_head = .init(page);
     }
 
     fn freeListPop() ?Page {
         const page = (free_head.unwrap()) orelse return null;
-        free_head = page.getData().free.next;
+        free_head = page.data().extra.free.next;
         return page;
     }
 
@@ -93,7 +107,7 @@ pub const Page = extern struct {
         defer lock.release();
 
         const page = freeListPop() orelse return error.OutOfMemory;
-        page.getData().* = .initAllocated();
+        page.data().* = .initKernel();
         return page;
     } 
 
@@ -101,7 +115,7 @@ pub const Page = extern struct {
         lock.aquire();
         defer lock.release();
 
-        page.getData().* = .initFree();
+        page.data().* = .initFree();
 
         freeListAdd(page);
     } 
@@ -137,7 +151,7 @@ pub const Page = extern struct {
             for ((free_region.start / mem.page_size)..(free_region.end / mem.page_size)) |new_pfn| {
                 if (new_pfn >= kernel_start_pfn and new_pfn <= kernel_end_pfn) continue;
 
-                pages[new_pfn] = .initFree();
+                pages[new_pfn] = .initFree(.nil);
                 freeListAdd(Page{.pfn = @intCast(new_pfn)});
             }
         }
