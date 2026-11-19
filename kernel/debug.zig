@@ -95,12 +95,3 @@ pub fn initEarlyWriter() void {
         }
     }
 }
-
-pub const testing = struct {
-    pub const expectEqual = std.testing.expectEqual;
-    pub const expect = std.testing.expect;
-
-    pub fn runTests() void {
-        @import("AVLTree.zig").tests() catch unreachable;
-    }
-};

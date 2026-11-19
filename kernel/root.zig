@@ -18,11 +18,11 @@ pub const sync = @import("sync.zig");
 pub const device_tree = @import("device_tree.zig");
 pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");
-pub const RefCount = @import("RefCount.zig");
 pub const BlockDevice = @import("BlockDevice.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
-pub const AVLTree = @import("AVLTree.zig").AVLTree;
+pub const RefCount = @import("util/RefCount.zig");
+pub const AVLTree = @import("util/avl_tree.zig").AVLTree;
 pub const Namespace = @import("Namespace.zig");
 pub const Object = @import("Object.zig");
 pub fn Queue(comptime T: type) type {
