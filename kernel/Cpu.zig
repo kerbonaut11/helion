@@ -4,6 +4,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const Atomic = kernel.sync.Atomic;
 const Thread = kernel.Thread;
+const Page = kernel.mem.Page;
 const gpa = kernel.gpa;
 const Cpu = @This();
 
@@ -14,6 +15,9 @@ thread: ?*Thread,
 
 /// Temporary storage for trap handler
 scratch: [3]usize = @splat(0),
+
+/// List of pages to add to LRU
+page_head: Page.Optional = .nil,
 
 /// Initialize current cpu
 pub fn init() !void {

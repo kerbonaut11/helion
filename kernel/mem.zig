@@ -3,6 +3,7 @@ const helion = @import("helion");
 const kernel = @import("kernel");
 const debug = kernel.debug;
 
+pub const Cache  = @import("mem/Cache.zig");
 pub const paging = @import("mem/paging.zig");
 pub const PageFlags = paging.Flags;
 pub const kernelMapTo = paging.kernelMapTo;
@@ -124,7 +125,7 @@ pub fn allocKernelStack() !VirtAddr {
 }
 
 pub fn allocPage() !PhysAddr {
-    const page = Page.alloc() catch return allocPageInit();
+    const page = Page.allocKernel() catch return allocPageInit();
     return page.physAddr();
 }
 

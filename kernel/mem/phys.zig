@@ -4,9 +4,11 @@ const std = @import("std");
 const kernel = @import("kernel");
 const Mutex = kernel.sync.Mutex;
 const Atomic = kernel.sync.Atomic;
+const Cpu = kernel.Cpu;
 const mem = kernel.mem;
 const Region = kernel.mem.Region;
 const PhysAddr = kernel.mem.PhysAddr;
+const Cache = kernel.mem.Cache;
 
 /// Sparsely mapped array, indexed by pfn
 pub var pages: [*]Data = @ptrFromInt(mem.page_array);
@@ -15,28 +17,62 @@ var lock: Mutex = .{};
 var free_head: Page.Optional = .nil;
 
 pub const Data = struct {
-    const Kind = enum {
+    const Kind = enum(u8) {
         free,
-        /// used for kernel heap, etc.
+        /// Kernel anonymous memory
         kernel, 
+        /// User anonymous memory
+        anonymous,
+        /// User file backed memory
+        file,
+    };
+
+    const LruNode = struct {
+        next: Page.Optional,
+        prev: Page.Optional,
+
+        fn init(page: Page) LruNode {
+            const cpu = Cpu.current();
+
+            const head = cpu.page_head;
+            cpu.page_head = .init(page);
+
+            if (head.unwrap()) |next| {
+                next.data().extra.lru.prev = .init(page);
+            }
+
+            return .{
+                .prev = .nil,
+                .next = head,
+            };
+        }
     };
 
     kind: Kind,
+    io_lock: Mutex = .{},
+    flags: packed struct {
+        dirty: bool = false,
+        present: bool = false,
+    },
+
     /// Page offset in mapping
     offset: u32,
     /// Object containing page
     mapping: union {
         none: void,
+        cache: *Cache,
     },
     extra: union {
         kernel: void,
         free: struct {next: Page.Optional},
+        lru: LruNode,
     },
 
     pub fn initFree(next: Page.Optional) Data {
         return .{
             .kind = .free,
             .offset = undefined,
+            .flags = .{},
             .mapping = .{.none = {}},
             .extra = .{.free = .{.next = next}}
         };
@@ -46,10 +82,22 @@ pub const Data = struct {
         return .{
             .kind = .kernel,
             .offset = undefined,
+            .flags = .{},
             .mapping = .{.none = {}},
             .extra = .{.kernel = {}}
         };
     }
+
+    pub fn initFile(page: Page, cache: *Cache, offset: u32) Data {
+        return .{
+            .kind = .file,
+            .offset = offset,
+            .flags = .{},
+            .mapping = .{.cache = cache},
+            .extra = .{.lru = .init(page)}
+        };
+    }
+
 };
 
 pub const Page = extern struct {
@@ -102,12 +150,21 @@ pub const Page = extern struct {
         return page;
     }
 
-    pub fn alloc() !Page {
+    pub fn allocKernel() !Page {
         lock.aquire();
         defer lock.release();
 
         const page = freeListPop() orelse return error.OutOfMemory;
         page.data().* = .initKernel();
+        return page;
+    } 
+
+    pub fn allocFile(cache: *Cache, offset: u32) !Page {
+        lock.aquire();
+        defer lock.release();
+
+        const page = freeListPop() orelse return error.OutOfMemory;
+        page.data().* = .initFile(page, cache, offset);
         return page;
     } 
 
