@@ -2,18 +2,19 @@ const std = @import("std");
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const Atomic = kernel.sync.Atomic;
-const Page = kernel.mem.Page;
 const Mutex = kernel.sync.Mutex;
 const debug = kernel.mem.debug;
 const Partition = kernel.BlockDevice.Partition;
+const Frame = kernel.mem.Frame;
 const Cache = @This();
 
 const VTable = struct {
-    read_page: *const fn (*Cache, Page, u32) void,
+    /// Reads frame of data, frame.io_lock is aquired and must be released to when finished
+    read_frame: *const fn (*Cache, *Frame) void,
 };
 
 lock: Mutex = .{},
-pages: std.AutoArrayHashMapUnmanaged(u32, Page) = .empty,
+frames: std.AutoArrayHashMapUnmanaged(u32, *Frame) = .empty,
 vtable: *const VTable,
 
 pub fn init(vtable: *const VTable) Cache {
@@ -23,24 +24,32 @@ pub fn init(vtable: *const VTable) Cache {
 }
 
 
-pub fn get(cache: *Cache, offset: u32, write: bool) !Page {
-    const get_res = try cache.pages.getOrPut(gpa, offset);
+pub fn get(cache: *Cache, offset: u32, write: bool) !*Frame {
+    const get_res = try cache.frames.getOrPut(gpa, offset);
 
     if (!get_res.found_existing) {
-        get_res.value_ptr.* = try Page.allocFile(cache, offset);
+        get_res.value_ptr.* = try cache.initFrame(offset);
     }
 
-    const page= get_res.value_ptr.*;
+    const frame = get_res.value_ptr.*;
 
-    page.data().io_lock.aquire();
-    page.data().flags.dirty |= write;
+    frame.io_lock.aquire();
+    frame.flags.dirty |= write;
 
-    if (!page.data().flags.present) try cache.readPage(page, offset);
-
-    return page;
+    return frame;
 }
 
-fn readPage(cache: *Cache, page: Page, offset: u32) !void {
-    cache.vtable.read_page(cache, page, offset);
-    page.data().flags.present = true;
+fn initFrame(cache: *Cache, offset: u32) !*Frame {
+    const frame = try Frame.initFile(cache, offset, 0);
+    frame.io_lock.aquire();
+
+    try cache.readFrame(frame);
+
+    frame.lruBatch();
+
+    return frame;
+}
+
+fn readFrame(cache: *Cache, frame: *Frame) !void {
+    cache.vtable.read_frame(cache, frame);
 }

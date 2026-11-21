@@ -21,8 +21,8 @@ pub const mmio_start = 0xffff800000000000 + vmem_zone_size*1;
 pub const heap_start = 0xffff800000000000 + vmem_zone_size*2;
 pub const page_array = 0xffff800000000000 + vmem_zone_size*3;
 
-pub const Page = @import("mem/phys.zig").Page;
-
+pub const Frame = @import("mem/Frame.zig");
+pub const page = @import("mem/page.zig");
 pub const heap = @import("mem/heap.zig");
 pub const gpa = heap.gpa;
 
@@ -125,8 +125,8 @@ pub fn allocKernelStack() !VirtAddr {
 }
 
 pub fn allocPage() !PhysAddr {
-    const page = Page.allocKernel() catch return allocPageInit();
-    return page.physAddr();
+    const desc = page.allocator.alloc(0) catch return allocPageInit();
+    return desc.physAddr();
 }
 
 fn allocPageInit() !PhysAddr {

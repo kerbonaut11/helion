@@ -4,7 +4,7 @@ const std = @import("std");
 const kernel = @import("kernel");
 const Atomic = kernel.sync.Atomic;
 const Thread = kernel.Thread;
-const Page = kernel.mem.Page;
+const Frame = kernel.mem.Frame;
 const gpa = kernel.gpa;
 const Cpu = @This();
 
@@ -17,7 +17,7 @@ thread: ?*Thread,
 scratch: [3]usize = @splat(0),
 
 /// List of pages to add to LRU
-page_head: Page.Optional = .nil,
+lru_head: std.DoublyLinkedList = .{},
 
 /// Initialize current cpu
 pub fn init() !void {
