@@ -9,6 +9,7 @@ const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
+const File = kernel.fs.File;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
 const PhysAddr = kernel.mem.PhysAddr;
@@ -55,46 +56,6 @@ pub fn makeCurrent(addr_space: *AddrSpace) void {
     addr_space.root_table.makeRoot();
 }
 
-/// Map user space memory to allocated pages
-pub fn map(addr_space: *AddrSpace, virt_addr: VirtAddr, len: usize, flags: paging.Flags) !void {
-    debug.assert(flags.user);
-    debug.assert(!mem.isKernelAddr(virt_addr));
-
-    addr_space.lock.aquire();
-    defer addr_space.lock.release();
-
-    try paging.map.rawMap(addr_space.root_table, virt_addr, len, flags);
-}
-
-/// Map user space memory to fixed physical address
-pub fn mapTo(addr_space: *AddrSpace, virt_addr: VirtAddr, phys_addr: PhysAddr, len: usize, flags: paging.Flags) !void {
-    debug.assert(flags.user);
-    debug.assert(!mem.isKernelAddr(virt_addr));
-
-    addr_space.lock.aquire();
-    defer addr_space.lock.release();
-
-    try paging.map.rawMapTo(addr_space.root_table, virt_addr, phys_addr, len, flags);
-}
-
-/// Share user memory between to address spaces
-pub fn shareMap(dest_addr_space: *AddrSpace, src_addr_space: *AddrSpace, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: paging.Flags) !void {
-    debug.assert(flags.user);
-    debug.assert(!mem.isKernelAddr(src_addr));
-    debug.assert(!mem.isKernelAddr(dest_addr));
-
-    dest_addr_space.lock.aquire();
-    defer dest_addr_space.lock.release();
-
-    if (dest_addr_space != src_addr_space) src_addr_space.lock.aquire();
-    defer if (dest_addr_space != src_addr_space) src_addr_space.lock.release();
-
-    try paging.map.rawMirror(
-        dest_addr_space.root_table, src_addr_space.root_table,
-        dest_addr, src_addr, len, flags
-    );
-}
-
 /// Convert virtual to physical address
 /// addr can be unaligned
 pub fn virtToPhys(addr_space: *AddrSpace, addr: usize) !mem.PhysAddr {
@@ -107,10 +68,16 @@ pub fn virtToPhys(addr_space: *AddrSpace, addr: usize) !mem.PhysAddr {
     return paddr;
 }
 
+/// Part of user virtual memory
+/// Free areas cover the whole of user memory and are always merged when possible
 pub const Area = struct {
     const Backing = union(enum) {
         free,
         anonymous,
+        file: struct {
+            file: *File,
+            offset: u32,
+        },
     };
 
     flags: paging.Flags,
@@ -141,19 +108,26 @@ pub const Area = struct {
         area.end = new_end;
     }
 
-    // splits and removes middle part of area
-    pub fn split(low: *Area, addr_space: *AddrSpace, middle_start: VirtAddr, middle_end: VirtAddr) !void {
-        const old_end = low.end;
-        low.end = middle_start;
+    /// Splits area in the middle. returns low and high; null if 0 size
+    pub fn split(area: *Area, addr_space: *AddrSpace, addr: VirtAddr) !struct{?*Area, ?*Area} {
+        if (addr == area.start) return .{null, area};
+        if (addr == area.end) return .{area, null};
         
-        const high = try addr_space.addArea(&low.list_node, .{
-            .start = middle_end,
+        const old_end = area.end;
+        area.end = addr;
+
+        const high = try addr_space.addArea(&area.list_node, .{
+            .flags = undefined,
+            .backing = undefined,
+            .start = addr,
             .end = old_end,
-            .flags = low.flags,
-            .backing = low.backing,
         });
 
-        _ = high;
+        return .{area, high};
+    }
+
+    pub fn contains(area: Area, addr: VirtAddr) bool {
+        return compare(addr, area) == .eq;
     }
 
     fn compare(addr: VirtAddr, area: Area) std.math.Order {
@@ -184,61 +158,65 @@ pub fn addArea(addr_space: *AddrSpace, prev_node: ?*std.DoublyLinkedList.Node, a
     return &node.val;
 } 
 
-pub fn unmap(addr_space: *AddrSpace, start: VirtAddr, end: usize) !?*std.DoublyLinkedList.Node {
-    const area = addr_space.areas.find(start) orelse @panic("todo");
+pub const MmapArgs = struct {
+    flags: helion.mem.MapFlags,
+    backing: Area.Backing,
 
-    if (start == area.start) {
-        if (end >= area.end) {
-            @panic("todo: delete mapping");
-        } else {
-            area.trimFront(end);
-            return area.list_node.prev;
-        }
-    } else {
-        if (end >= area.end) {
-            area.trimBack(start);
-            @panic("todo: iterate");
-            //return &area.list_node;
-        } else {
-            try area.split(addr_space, start, end);
-            return &area.list_node;
-        }
+    addr: VirtAddr,
+    size: VirtAddr,
+
+    fn pageFlags(args: MmapArgs) paging.Flags {
+        return paging.Flags.formMapFlags(args.flags);
     }
-}
+};
 
-pub fn mapFixed(addr_space: *AddrSpace, start: VirtAddr, end: VirtAddr, backing: Area.Backing, flags: paging.Flags) !void {
-    addr_space.lock.aquire();
-    defer addr_space.lock.release();
+/// addr and size must be valid user space addresses
+/// size may not be zero
+pub fn mmap(addr_space: *AddrSpace, args: MmapArgs) !VirtAddr {
+    var area = if (args.flags.fixed) 
+        try addr_space.getFreeAreaFixed(args.addr, args.size)
+    else
+        try addr_space.getFreeArea(args.addr, args.size);
 
-    const prev_node = try addr_space.unmap(start, end);
-    const area = try addr_space.addArea(prev_node, .{
-        .start = start,
-        .end = end,
-        .flags = flags,
-        .backing = backing
-    });
+    const start = if (args.flags.fixed) args.addr else area.start;
+    const end = start + args.size;
 
-    try area.populate(addr_space);
-    addr_space.dump();
-}
+    area = (try area.split(addr_space, start))[1].?;
+    area = (try area.split(addr_space, end))[0].?;
 
-pub fn map2(addr_space: *AddrSpace, size: VirtAddr, backing: Area.Backing, flags: paging.Flags) !VirtAddr {
-    const free_area = try addr_space.findFreeArea(size);
-    const start = free_area.start;
-
-    const alloc = try addr_space.addArea(&free_area.list_node, .{
-        .start = start,
-        .end = start + size,
-        .backing = backing,
-        .flags = flags,
-    });
-    try alloc.populate(addr_space);
+    area.flags = args.pageFlags();
+    area.backing = args.backing;
 
     return start;
 }
 
-fn findFreeArea(addr_space: *AddrSpace, size: VirtAddr) !*Area {
+// pub fn unmap(addr_space: *AddrSpace, start: VirtAddr, end: usize) !?*std.DoublyLinkedList.Node {
+//     const area = addr_space.areas.find(start) orelse @panic("todo");
+//
+//     if (start == area.start) {
+//         if (end >= area.end) {
+//             @panic("todo: delete mapping");
+//         } else {
+//             area.trimFront(end);
+//             return area.list_node.prev;
+//         }
+//     } else {
+//         if (end >= area.end) {
+//             area.trimBack(start);
+//             @panic("todo: iterate");
+//             //return &area.list_node;
+//         } else {
+//             try area.split(addr_space, start, end);
+//             return &area.list_node;
+//         }
+//     }
+// }
+
+
+fn getFreeArea(addr_space: *AddrSpace, hint: VirtAddr, size: VirtAddr) !*Area {
+    _ = hint;
     var node = addr_space.areas_list.first;
+
     while (node) |n| {
         defer node = n.next;
         const area = Area.fromNode(n);
@@ -249,7 +227,15 @@ fn findFreeArea(addr_space: *AddrSpace, size: VirtAddr) !*Area {
     return error.OutOfMemory;
 }
 
-fn dump(addr_space: *AddrSpace) void {
+fn getFreeAreaFixed(addr_space: *AddrSpace, addr: VirtAddr, size: VirtAddr) !*Area {
+    const area = addr_space.areas.find(addr) orelse return error.InvalidUserPtr;
+
+    if (area.backing != .free or !area.contains(addr+size)) return error.AlreadyInUse;
+
+    return area;
+}
+
+pub fn dump(addr_space: *AddrSpace) void {
     var node = addr_space.areas_list.first;
     while (node) |n| {
         const area = Area.fromNode(n);

@@ -73,6 +73,7 @@ fn errToCode(err: Error) usize {
         error.IsDir => 9,
         error.IsNotDir => 10,
         error.ReadOnlyFs => 10,
+        error.AlreadyInUse => 10,
     };
 }
 
@@ -101,4 +102,5 @@ pub const Error = error {
     IsDir,
     IsNotDir,
     ReadOnlyFs,
+    AlreadyInUse,
 };

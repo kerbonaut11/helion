@@ -43,64 +43,19 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
     try debug.log_writer.flush();
 }
 
-fn map(addr: VirtAddr, len: usize, flags: MapFlags, phys_addr: usize) !void {
-    logSyscall("map(addr: {x} len: 0x{x} flags: {})", .{addr, len, flags});
+fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
+    const addr_space = Thread.current().addr_space orelse return error.InvalidParam;
 
-    const addr_space = Thread.current().addr_space;
-    const page_flags = paging.Flags.formMapFlags(flags);
-
-    if (!mem.isPageAligned(addr)) return error.InvalidParam;
-    if (!mem.isPageAligned(len)) return error.InvalidParam;
     try mem.user.verifyInUserMemory(addr, len);
 
-    if (flags.fixed_phys) {
-        try addr_space.mapTo(addr, phys_addr, len, page_flags);
-    } else {
-        try addr_space.map(addr, len, page_flags);
-    }
-}
-
-fn shareMem(other_thread: Thread.Id, dest_addr: VirtAddr, src_addr: VirtAddr, len: usize, flags: MapFlags) !void {
-    logSyscall("mem_share(other_thread: {f}, dest_addr: {x} src_addr: {x} len: 0x{x} flags: {})", .{other_thread, dest_addr, src_addr, len, flags});
-
-    const addr_space = Thread.current().addr_space;
-    const other_addr_space = (try Thread.byId(other_thread)).addr_space;
-    const page_flags = paging.Flags.formMapFlags(flags);
-
-    if (!mem.isPageAligned(dest_addr)) return error.InvalidParam;
-    if (!mem.isPageAligned(src_addr)) return error.InvalidParam;
-    if (!mem.isPageAligned(len)) return error.InvalidParam;
-    try mem.user.verifyInUserMemory(dest_addr, len);
-    try mem.user.verifyInUserMemory(src_addr, len);
-
-    const dest_addr_space, const src_addr_space = switch (flags.mem_share_dir) {
-        .send => .{other_addr_space, addr_space},
-        .take => .{addr_space, other_addr_space},
+    const args = mem.AddrSpace.MmapArgs {
+        .flags = flags,
+        .addr = addr,
+        .size = len,
+        .backing = .anonymous,
     };
 
-    try dest_addr_space.shareMap(src_addr_space, dest_addr, src_addr, len, page_flags);
-}
-
-fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
-    const addr_space = Thread.current().addr_space;
-    const page_flags = paging.Flags.formMapFlags(flags);
-
-    if (addr != 0) {
-        try mem.user.verifyInUserMemory(addr, len);
-        try addr_space.?.mapFixed(addr, addr+len, .anonymous, page_flags);
-        return addr;
-    } else {
-        return addr_space.?.map2(addr+len, .anonymous, page_flags);
-    }
-
-    @panic("todo: unfixed map");
-}
-
-fn virtToPhys(thread: Thread.Id, addr: usize) !usize {
-    if (mem.isKernelAddr(addr)) return error.InvalidUserPtr;
-
-    const addr_space = (try Thread.byId(thread)).addr_space;
-    return addr_space.virtToPhys(addr);
+    return addr_space.mmap(args);
 }
 
 fn selfThread() !Thread.Id {

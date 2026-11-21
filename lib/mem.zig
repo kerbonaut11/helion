@@ -57,7 +57,9 @@ pub const MapFlags = packed struct(usize) {
     /// dont map to file
     anonymous: bool = true,
 
-    _pad: u59 = 0,
+    fixed: bool = false,
+
+    _pad: u58 = 0,
 };
 
 pub const MapError = error {OutOfMemory, InvalidUserPtr, InvalidParam};
