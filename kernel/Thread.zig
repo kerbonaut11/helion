@@ -118,7 +118,24 @@ pub fn initInitThread() !*Thread {
 pub const byId = schedule.threadById;
 
 pub fn runInitThread() !noreturn {
-    const regs = Regs.init();
+    const thread = Thread.current();
+
+    var regs = Regs.init();
+    regs.pc = 0x10_000;
+
+    _ = try thread.addr_space.?.mmap(.{
+        .flags = .{
+            .fixed = true,
+            .anonymous = true,
+            .read = true,
+            .exec = true,
+        },
+        .backing = .anonymous,
+
+        .addr = 0x10_000,
+        .size = mem.page_size,
+    });
+
     trap.@"return"(&regs);
 }
 

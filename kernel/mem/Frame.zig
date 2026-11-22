@@ -9,7 +9,13 @@ const Order = kernel.mem.page.Order;
 const Region = kernel.mem.Region;
 const PhysAddr = kernel.mem.PhysAddr;
 const Cache = kernel.mem.Cache;
+const AddrSpace = kernel.mem.AddrSpace;
 const Frame = @This();
+
+const Mapping = union {
+    area: *AddrSpace.Area,
+    cache: *Cache,
+};
 
 io_lock: Mutex = .{},
 flags: packed struct(u64) {
@@ -25,24 +31,30 @@ flags: packed struct(u64) {
 /// Page offset in mapping
 offset: u32,
 /// Object containing page
-mapping: union {
-    cache: *Cache,
-},
+mapping: Mapping,
 
 lru_node: std.DoublyLinkedList.Node = .{},
 
 pub fn initFile(cache: *Cache, offset: u32, ord: Order) !*Frame {
+    return init(.{.cache = cache}, false, offset, ord);
+}
+
+pub fn initAnonymous(area: *AddrSpace.Area, offset: u32, ord: Order) !*Frame {
+    return init(.{.area = area}, true, offset, ord);
+}
+
+fn init(mapping: Mapping, is_anonymous: bool, offset: u32, ord: Order) !*Frame {
     const frame = try gpa.create(Frame);
     const desc = try mem.page.allocator.alloc(ord);
 
     frame.* =  .{
         .flags = .{
             .order = ord,
-            .is_anonymous = false,
+            .is_anonymous = is_anonymous,
             .pfn = @truncate(desc.pfn()),
         },
         .offset = offset,
-        .mapping = .{.cache = cache},
+        .mapping = mapping,
     };
 
     return frame;

@@ -136,6 +136,10 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
             regs.a0 = syscall.do(num, args);
         },
 
+        .load_acces_fault => trap.handlePageFault(csr.read(.stval), .read),
+        .store_page_fault => trap.handlePageFault(csr.read(.stval), .write),
+        .instruction_page_fault => trap.handlePageFault(csr.read(.stval), .execute),
+
         .timer_interrupt => {
             Thread.schedule.timerInterrupt();
         },

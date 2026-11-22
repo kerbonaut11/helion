@@ -9,6 +9,7 @@ const Table = kernel.mem.paging.Table;
 const paging = kernel.mem.paging;
 const Thread = kernel.Thread;
 const mem = kernel.mem;
+const Frame = kernel.mem.Frame;
 const File = kernel.fs.File;
 const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
@@ -43,7 +44,7 @@ pub fn init() !*AddrSpace {
         .start = user_start,
         .end = user_end,
         .backing = .free,
-        .flags = undefined,
+        .flags = .none,
     });
 
     return addr_space;
@@ -117,8 +118,8 @@ pub const Area = struct {
         area.end = addr;
 
         const high = try addr_space.addArea(&area.list_node, .{
-            .flags = undefined,
-            .backing = undefined,
+            .flags = area.flags,
+            .backing = area.backing,
             .start = addr,
             .end = old_end,
         });
@@ -137,12 +138,23 @@ pub const Area = struct {
     }
 
     // actualy map this to something
-    pub fn populate(area: *Area, addr_space: *AddrSpace) !void {
+    pub fn populatePage(area: *Area, addr_space: *AddrSpace, addr: usize) !void {
+        const offset: u32 = @intCast(mem.alignToPage(addr - area.start));
+
         switch (area.backing) {
             .free => unreachable,
             .anonymous => {
-                try paging.rawMap(addr_space.root_table, area.start, area.len(), area.flags);
-            }
+                const frame = try Frame.initAnonymous(area, offset, 0);
+
+                try paging.rawMapTo(
+                    addr_space.root_table,
+                    area.start + offset*mem.page_size,
+                    frame.physAddr(),
+                    frame.byteSize(),
+                    area.flags,
+                );
+            },
+            .file => @panic("todo"),
         }
     }
 };

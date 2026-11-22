@@ -27,6 +27,8 @@ pub const arch = switch (kernel.arch) {
 
 /// Permission/Protections for a page
 pub const Flags = packed struct {
+    pub const none = std.mem.zeroes(Flags);
+
     read: bool = true,
     write: bool = true,
     execute: bool = false,
@@ -112,6 +114,9 @@ pub const VirtAddrPart = u9;
 pub fn virtAddrPart(addr: VirtAddr, level: u5) u9 {
     return @truncate(addr >> page_shift >> (level*@bitSizeOf(VirtAddrPart)));
 }
+
+/// Sync TLB
+pub const fence = arch.fence;
 
 /// Convert virtual to physical address based on mapping from root 
 /// addr can be unaligned
