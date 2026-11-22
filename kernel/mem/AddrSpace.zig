@@ -143,6 +143,7 @@ pub const Area = struct {
 
         switch (area.backing) {
             .free => unreachable,
+
             .anonymous => {
                 const frame = try Frame.initAnonymous(area, offset, 0);
 
@@ -154,9 +155,21 @@ pub const Area = struct {
                     area.flags,
                 );
             },
-            .file => @panic("todo"),
+
+            .file => |backing| {
+                const frame, const frame_offset = try backing.file.cache.get(backing.offset + offset, area.flags.write);
+
+                try paging.rawMapTo(
+                    addr_space.root_table,
+                    area.start + offset*mem.page_size,
+                    frame.physAddr() + frame_offset,
+                    @min(frame.byteSize() - frame_offset, area.end - addr),
+                    area.flags,
+                );
+            },
         }
     }
+
 };
 
 pub fn addArea(addr_space: *AddrSpace, prev_node: ?*std.DoublyLinkedList.Node, area: Area) !*Area {
@@ -201,28 +214,6 @@ pub fn mmap(addr_space: *AddrSpace, args: MmapArgs) !VirtAddr {
 
     return start;
 }
-
-// pub fn unmap(addr_space: *AddrSpace, start: VirtAddr, end: usize) !?*std.DoublyLinkedList.Node {
-//     const area = addr_space.areas.find(start) orelse @panic("todo");
-//
-//     if (start == area.start) {
-//         if (end >= area.end) {
-//             @panic("todo: delete mapping");
-//         } else {
-//             area.trimFront(end);
-//             return area.list_node.prev;
-//         }
-//     } else {
-//         if (end >= area.end) {
-//             area.trimBack(start);
-//             @panic("todo: iterate");
-//             //return &area.list_node;
-//         } else {
-//             try area.split(addr_space, start, end);
-//             return &area.list_node;
-//         }
-//     }
-// }
 
 
 fn getFreeArea(addr_space: *AddrSpace, hint: VirtAddr, size: VirtAddr) !*Area {

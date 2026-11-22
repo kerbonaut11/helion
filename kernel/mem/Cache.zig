@@ -23,8 +23,8 @@ pub fn init(vtable: *const VTable) Cache {
     };
 }
 
-
-pub fn get(cache: *Cache, offset: u32, write: bool) !*Frame {
+/// Get locked frame and byte offset into frame
+pub fn get(cache: *Cache, offset: u32, write: bool) !struct{*Frame, usize} {
     const get_res = try cache.frames.getOrPut(gpa, offset);
 
     if (!get_res.found_existing) {
@@ -36,7 +36,7 @@ pub fn get(cache: *Cache, offset: u32, write: bool) !*Frame {
     frame.io_lock.aquire();
     frame.flags.dirty |= write;
 
-    return frame;
+    return .{frame, 0};
 }
 
 fn initFrame(cache: *Cache, offset: u32) !*Frame {
