@@ -29,21 +29,21 @@ flags: packed struct(u64) {
 },
 
 /// Page offset in mapping
-offset: u32,
+offset: usize,
 /// Object containing page
 mapping: Mapping,
 
 lru_node: std.DoublyLinkedList.Node = .{},
 
-pub fn initFile(cache: *Cache, offset: u32, ord: Order) !*Frame {
+pub fn initFile(cache: *Cache, offset: usize, ord: Order) !*Frame {
     return init(.{.cache = cache}, false, offset, ord);
 }
 
-pub fn initAnonymous(area: *AddrSpace.Area, offset: u32, ord: Order) !*Frame {
+pub fn initAnonymous(area: *AddrSpace.Area, offset: usize, ord: Order) !*Frame {
     return init(.{.area = area}, true, offset, ord);
 }
 
-fn init(mapping: Mapping, is_anonymous: bool, offset: u32, ord: Order) !*Frame {
+fn init(mapping: Mapping, is_anonymous: bool, offset: usize, ord: Order) !*Frame {
     const frame = try gpa.create(Frame);
     const desc = try mem.page.allocator.alloc(ord);
 

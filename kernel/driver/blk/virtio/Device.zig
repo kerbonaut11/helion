@@ -102,10 +102,12 @@ pub fn init(virtio_device: virtio.Device) !void {
     device.* = .{
         .blk = .{
             .name = try std.fmt.allocPrint(gpa, "virtio{}", .{num_devices.fetchAdd(1, .monotonic)}),
+            .block_size_log2 = std.math.log2_int(usize, config.block_size),
+            .block_capacity = config.block_capacity,
+
             .vtable = &.{
                 .submit_request = submitRequest,
             },
-            .block_size_log2 = std.math.log2_int(usize, config.block_size),
         },
         .virtio_device = virtio_device,
         .queue = queue,
@@ -209,10 +211,10 @@ fn completeRequest(_: *Device, header: RequestHeader) void {
 
     const res = switch (header.status) {
         .ok => {},
-        .io_error => error.IO,
+        .io_error => error.Io,
         .unsupported, _ => blk: {
             log.warn("unexpected status {}", .{header.status});
-            break :blk error.IO;
+            break :blk error.Io;
         },
     };
 

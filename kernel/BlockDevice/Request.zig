@@ -4,7 +4,7 @@ const Thread = kernel.Thread;
 const BlockDevice = kernel.BlockDevice;
 const PhysAddr = kernel.mem.PhysAddr;
 
-pub const Error = error {IO};
+pub const Error = error {Io};
 pub const Result = Error!void;
 
 const Request = @This();
@@ -94,7 +94,7 @@ pub const Waiting = struct {
         r.callback = callback;
         return .{
             .done = false,
-            .result = Error.IO,
+            .result = Error.Io,
             .thread = Thread.current(),
             .request = r,
         };

@@ -69,9 +69,13 @@ pub fn getPtr(buffer: *Buffer, comptime T: type, offset: usize) !T {
 
 /// Returns bytes of single block, that is loaded if not present
 pub fn getBytes(buffer: *Buffer, write: bool, offset: usize, len: usize) ![]u8 {
-    const block = try buffer.getBlock(write, buffer.partition.bytesToBlockRoundDown(offset));
-    const block_bytes = mem.physToPtr([*]u8, block)[0..buffer.partition.blockSize()];
+    const block_bytes = try buffer.getBlockData(write, buffer.partition.bytesToBlockRoundDown(offset));
     return block_bytes[(offset % buffer.partition.blockSize())..][0..len];
+}
+
+pub fn getBlockData(buffer: *Buffer, write: bool, idx: usize) ![]u8 {
+    const block = try buffer.getBlock(write, idx);
+    return mem.physToPtr([*]u8, block)[0..buffer.partition.blockSize()];
 }
 
 /// Loads block into buffer if not present, sets dirty if write
@@ -93,6 +97,65 @@ pub fn getBlock(buffer: *Buffer, write: bool, idx: usize) !PhysAddr {
     }
 
     return block.addr;
+}
+
+const DataIterator = struct {
+    buffer: *Buffer,
+    data_left: []u8,
+    current_offset: usize,
+    write: bool,
+
+    fn next(iter: *DataIterator) !?struct{data: []u8, bufferd: []u8} {
+        if (iter.data_left.len == 0) return null;
+
+        var block_data = try iter.buffer.getBlockData(iter.write, iter.buffer.partition.bytesToBlockRoundDown(iter.current_offset));
+        block_data = block_data[iter.current_offset % iter.buffer.partition.blockSize()..];
+        block_data = block_data[0..@min(iter.data_left.len, block_data.len)];
+
+        const old_data = iter.data_left;
+        iter.current_offset += block_data.len;
+        iter.data_left = iter.data_left[block_data.len..];
+
+        return .{.data = old_data, .bufferd = block_data};
+    }
+};
+
+fn dataIter(buffer: *Buffer, data: anytype, offset: usize, write: bool) DataIterator {
+    return .{
+        .buffer = buffer,
+        .data_left = switch (@TypeOf(data)) {
+            []u8 => data,
+            []const u8 => @constCast(data),
+            usize => @as([*]u8, undefined)[0..data], // fake slice
+            else => @compileError("data must be slice or length"),
+        },
+        .current_offset = offset,
+        .write = write
+    };
+}
+
+
+pub fn eql(buffer: *Buffer, offset: usize, len: usize, expected: []const u8) !bool {
+    if (expected.len != len) return false;
+
+    var iter = buffer.dataIter(expected, offset, false);
+
+    while (try iter.next()) |part| {
+        if (!std.mem.eql(u8, part.data, part.bufferd)) return false;
+    }
+
+    return true;
+}
+
+pub fn hash(buffer: *Buffer, comptime Hasher: type, offset: usize, len: usize) !@TypeOf(Hasher.final(undefined)) {
+    var iter = buffer.dataIter(len, offset, false);
+    var hasher = Hasher.init();
+
+    while (try iter.next()) |part| {
+        hasher.hash(part.bufferd);
+    }
+
+    return hasher.final();
 }
 
 /// Array of bits backed by buffer

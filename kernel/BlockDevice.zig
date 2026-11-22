@@ -18,10 +18,14 @@ const VTable = struct {
 
 pub var list: std.ArrayList(*BlockDevice) = .empty;
 
-name: []const u8,
-block_size_log2: std.math.Log2Int(usize),
 vtable: *const VTable,
-partitions: []Partition = &.{},
+
+name: []const u8,
+/// Size of storage in blocks
+block_capacity: u64,
+block_size_log2: std.math.Log2Int(usize),
+
+partitions: []*Partition = &.{},
  
 pub fn submit(block_device: *BlockDevice, request: *Request) void {
     while (true) {
@@ -75,7 +79,7 @@ pub fn add(block_device: *BlockDevice) !void {
 }
 
 pub fn probePartitions(block_device: *BlockDevice) !void {
-    var partitions = std.ArrayList(Partition).empty;
+    var partitions = std.ArrayList(*Partition).empty;
 
     // TODO gpt
 
@@ -83,17 +87,14 @@ pub fn probePartitions(block_device: *BlockDevice) !void {
 
     block_device.partitions = partitions.items;
 
-    for (block_device.partitions) |*p| p.probeFs(); 
+    for (block_device.partitions) |p| p.probeFs(); 
 }
 
 /// Fallback for no partitioning scheme 
-fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(Partition)) !void {
-    try partitions.append(gpa, .{
-        .name = try Partition.defaultName(block_device, 0),
-        .block_device = block_device,
-        .start_phys_block = 0,
-        .block_size_log2 = block_device.block_size_log2,
-    });
+fn initSinglePartition(block_device: *BlockDevice, partitions: *std.ArrayList(*Partition)) !void {
+    const name = try Partition.defaultName(block_device, partitions.items.len);
+    const partition = try Partition.init(block_device, name, 0, block_device.block_capacity);
+    try partitions.append(gpa, partition);
 }
 
 fn printInitInfo(block_device: *BlockDevice) void {

@@ -9,15 +9,55 @@ const fs = kernel.fs;
 const FileSystem = kernel.fs.FileSystem;
 const BlockDevice = kernel.BlockDevice;
 const Request = kernel.BlockDevice.Request;
+const File = kernel.fs.File;
 const Thread = kernel.Thread;
 const Partition = @This();
 
+name: []const u8,
 block_device: *BlockDevice,
 file_system: ?*FileSystem = null,
-name: []const u8,
+
 start_phys_block: u64,
+num_phys_blocks: u64,
 logical_per_physical_log2: std.math.Log2Int(usize) = 0,
 block_size_log2: std.math.Log2Int(usize), 
+
+file: File,
+
+pub fn init(block_device: *BlockDevice, name: []const u8, start_block: u64, num_blocks: u64) !*Partition {
+    const partition = try gpa.create(Partition);
+
+    partition.* = .{
+        .block_device = block_device,
+        .name = try gpa.dupe(u8, name),
+        .num_phys_blocks = num_blocks,
+        .start_phys_block = start_block,
+        .block_size_log2 = block_device.block_size_log2,
+        .file = .{
+            .size = num_blocks * block_device.blockSize(),
+            .cache = .init(&.{
+                .read_frame = fileReadFrame,
+            })
+        },
+    };
+
+    return partition;
+}
+
+fn fileReadFrame(cache: *mem.Cache, frame: *mem.Frame) !void {
+    const partiton: *Partition = @fieldParentPtr("file", File.fromCache(cache));
+
+    try partiton.submitAndWait(.{
+        .op = .read,
+        .block = partiton.bytesToBlock(frame.offset * mem.page_size),
+        .buffers =  &.{.{
+            .addr = frame.physAddr(),
+            .size = frame.byteSize(),
+        }},
+    });
+
+    frame.io_lock.release();
+}
 
 pub inline fn bytesToBlock(partition: *Partition, addr: usize) u64 {
     return @shrExact(addr, partition.block_size_log2);
