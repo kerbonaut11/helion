@@ -95,9 +95,31 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
     return bin.getOutput();
 }
 
-pub fn makeImage(b: *Build, kernel: Build.LazyPath) Build.LazyPath {
+fn makeImage(b: *Build, kernel: Build.LazyPath) Build.LazyPath {
     _ = b;
     return kernel;
+}
+
+fn buildUserTest(b: *Build, config: Config) Build.LazyPath {
+    const module = b.addModule("user_test", .{
+        .root_source_file = b.path("user/test.zig"),
+        .target = config.getTarget(b),
+        .optimize = config.optimize,
+    });
+    module.addImport("helion", b.modules.get("helion").?);
+
+    const elf = b.addExecutable(.{
+        .name = "user-test",
+        .root_module = module,
+        .use_lld = true,
+        .use_llvm = true,
+        .linkage = .static,
+    });
+    elf.setLinkerScript(b.path("user/linker.ld"));
+
+    b.installArtifact(elf);
+
+    return elf.getEmittedBin();
 }
 
 fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
@@ -107,7 +129,7 @@ fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
     });
 
     cmd.addArg("-drive");
-    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", b.path("test.img"));
+    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", buildUserTest(b, config));
 
     cmd.addArgs(&.{"-device", "virtio-blk-device,drive=d0"});
     cmd.addArgs(&.{"-device", "virtio-gpu-device"});

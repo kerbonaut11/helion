@@ -12,6 +12,8 @@ const trap = kernel.trap;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Mutex = kernel.sync.Mutex;
+const Elf = kernel.Elf;
+const File = kernel.fs.File;
 const Atomic = kernel.sync.Atomic;
 const Thread = @This();
 
@@ -64,6 +66,8 @@ active_time_stamp: schedule.TimeVal,
 /// Registers saved during context switch
 kernel_regs: KernelRegs,
 
+pub const byId = schedule.threadById;
+
 pub const StartFunc = *const fn () callconv(.c) void;
 
 pub const InitOptions = struct {
@@ -115,28 +119,46 @@ pub fn initInitThread() !*Thread {
     return thread;
 }
 
-pub const byId = schedule.threadById;
+pub fn getInitExecutable() !*File {
+    return &kernel.BlockDevice.list.items[0].partitions[0].file;
+}
 
-pub fn runInitThread() !noreturn {
+/// Run current thread
+pub fn runUser(file: *File) !noreturn {
     const thread = Thread.current();
+    const elf = try Elf.init(file);
 
     var regs = Regs.init();
-    regs.pc = 0x10_000;
+    regs.pc = elf.header.entry;
+    
+    {
+        thread.addr_space.?.lock.aquire();
+        defer thread.addr_space.?.lock.release();
 
-    _ = try thread.addr_space.?.mmap(.{
-        .flags = .{
-            .fixed = true,
-            .anonymous = true,
-            .read = true,
-            .exec = true,
-        },
-        .backing = .anonymous,
+        try elf.load(thread.addr_space.?);
 
-        .addr = 0x10_000,
-        .size = mem.page_size,
-    });
+        regs.sp = try thread.loadUserStack(elf);
+    }
+
 
     trap.@"return"(&regs);
+}
+
+/// Returns top of stack
+fn loadUserStack(thread: *Thread, elf: Elf) !usize {
+    const addr = elf.maxAddr();
+    const size = mem.mib;
+
+    _ = try thread.addr_space.?.mmap(.{
+        .addr = addr,
+        .size = size,
+        .backing = .anonymous,
+        .flags = .{
+            .fixed = true,
+        },
+    });
+
+    return addr+size;
 }
 
 pub inline fn current() *Thread {

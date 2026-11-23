@@ -113,8 +113,6 @@ fn finalizeRegs(regs: *Regs) void {
 } 
 
 export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
-    const thread = Thread.current();
-
     finalizeRegs(regs);
 
     const cause = csr.read(.scause);
@@ -136,7 +134,7 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
             regs.a0 = syscall.do(num, args);
         },
 
-        .load_acces_fault => trap.handlePageFault(csr.read(.stval), .read),
+        .load_page_fault => trap.handlePageFault(csr.read(.stval), .read),
         .store_page_fault => trap.handlePageFault(csr.read(.stval), .write),
         .instruction_page_fault => trap.handlePageFault(csr.read(.stval), .execute),
 
@@ -150,8 +148,8 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
 
         else => std.debug.panicExtra(
             csr.read(.sepc),
-            "todo: handle {} (stval: {x}, thread: {f})",
-            .{cause, csr.read(.stval), thread.id}
+            "todo: handle {} (stval: {x})",
+            .{cause, csr.read(.stval)}
         )
     }
 

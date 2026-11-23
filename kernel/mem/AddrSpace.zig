@@ -77,7 +77,8 @@ pub const Area = struct {
         anonymous,
         file: struct {
             file: *File,
-            offset: u32,
+            /// Offset in pages into file
+            offset: usize,
         },
     };
 
@@ -139,7 +140,7 @@ pub const Area = struct {
 
     // actualy map this to something
     pub fn populatePage(area: *Area, addr_space: *AddrSpace, addr: usize) !void {
-        const offset: u32 = @intCast(mem.alignToPage(addr - area.start));
+        const offset: usize = mem.divCeil(addr - area.start, mem.page_size);
 
         switch (area.backing) {
             .free => unreachable,

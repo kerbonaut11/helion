@@ -21,6 +21,7 @@ pub const Thread = @import("Thread.zig");
 pub const BlockDevice = @import("BlockDevice.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
+pub const Elf = @import("util/Elf.zig");
 pub const RefCount = @import("util/RefCount.zig");
 pub const AVLTree = @import("util/avl_tree.zig").AVLTree;
 pub const Namespace = @import("Namespace.zig");
