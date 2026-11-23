@@ -98,6 +98,8 @@ export fn trapHandler() align(4) callconv(.naked) void {
 fn finalizeRegs(regs: *Regs) void {
     regs.pc = csr.read(.sepc);
     regs.status = csr.read(.sstatus);
+    regs.tval = csr.read(.stval);
+    regs.cause = csr.read(.scause);
 
     regs.t5 = Cpu.current().scratch[0];
     regs.t6 = Cpu.current().scratch[1];
@@ -115,16 +117,11 @@ fn finalizeRegs(regs: *Regs) void {
 export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
     finalizeRegs(regs);
 
-    const cause = csr.read(.scause);
-    const tval = csr.read(.stval);
+    if (regs.cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(regs.cause)));
 
-    if (cause.isInterrupt()) csr.clear(.sip, @as(usize, 1) << @truncate(@intFromEnum(cause)));
+    if (regs.status.trap_from_supervisor and !regs.cause.isInterrupt()) handleKernelException(regs, regs.cause);
 
-    if (regs.status.trap_from_supervisor and !cause.isInterrupt()) {
-        std.debug.panicExtra(regs.pc, "kernel exception {} at {x} (tval: {x})", .{cause, regs.pc, tval});
-    }
-
-    switch (cause) {
+    switch (regs.cause) {
         .ecall_from_u_mode => {
             const args: [6]usize = .{
                 regs.a1, regs.a2, regs.a3,
@@ -134,9 +131,9 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
             regs.a0 = syscall.do(num, args);
         },
 
-        .load_page_fault => trap.handlePageFault(csr.read(.stval), .read),
-        .store_page_fault => trap.handlePageFault(csr.read(.stval), .write),
-        .instruction_page_fault => trap.handlePageFault(csr.read(.stval), .execute),
+        .load_page_fault,
+        .store_page_fault,
+        .instruction_page_fault => trap.handlePageFault(regs.tval, regs.cause.toPageFaultCause()),
 
         .timer_interrupt => {
             Thread.schedule.timerInterrupt();
@@ -146,14 +143,19 @@ export fn trapHandlerInner(regs: *Regs) callconv(.c) noreturn {
             irq.do();
         },
 
-        else => std.debug.panicExtra(
-            csr.read(.sepc),
-            "todo: handle {} (stval: {x})",
-            .{cause, csr.read(.stval)}
-        )
+        else => std.debug.panicExtra(regs.pc, "todo: handle {} (stval: {x})", .{regs.cause, regs.tval})
     }
 
     ret(regs);
+}
+
+fn handleKernelException(regs: *Regs, cause: csr.Cause) noreturn {
+    switch (cause) {
+        .load_page_fault,
+        .store_page_fault,
+        .instruction_page_fault => trap.handleKernelPageFault(regs, regs.tval, regs.cause.toPageFaultCause()),
+        else => std.debug.panicExtra(regs.pc, "kernel exception {} at {x} (tval: {x})", .{cause, regs.pc, regs.tval}),
+    }
 }
 
 /// Switch to user mode / return from exception/syscall

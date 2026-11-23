@@ -1,3 +1,6 @@
+const kernel = @import("kernel");
+const trap = kernel.trap;
+
 pub inline fn read(comptime csr: @EnumLiteral()) CsrType(csr) {
     return asm volatile (
         "csrr %[result], " ++ @tagName(csr)
@@ -66,6 +69,15 @@ pub const Cause = enum(usize) {
     software_check = 18,
     hardware_error,
     _,
+
+    pub fn toPageFaultCause(cause: Cause) trap.PageFaultCause {
+        return switch (cause) {
+            .load_page_fault => .read,
+            .store_page_fault => .write,
+            .instruction_page_fault => .execute,
+            else => unreachable,
+        };
+    }
 
     pub fn isInterrupt(cause: Cause) bool {
         return @intFromEnum(cause) & interrupt_bit != 0;

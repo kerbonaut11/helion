@@ -8,78 +8,59 @@ const VirtAddr = kernel.mem.VirtAddr;
 
 pub const AccesError = error{InvalidUserPtr};
 
-pub fn Slice(comptime T: type) type {
-    return SliceGeneric(T, false);
-}
-
-pub fn SliceConst(comptime T: type) type {
-    return SliceGeneric(T, true);
-}
-
 /// Is user slice in lower memory
 pub fn verifyInUserMemory(addr: VirtAddr, len: usize) !void {
     const end = std.math.add(usize, addr, len) catch return AccesError.InvalidUserPtr;
     if (mem.isKernelAddr(addr) or mem.isKernelAddr(end)) return AccesError.InvalidUserPtr;
 }
 
-/// Slice to user memory
-pub fn SliceGeneric(comptime T: type, comptime is_const: bool) type { return struct {
-    ptr: if (is_const) []const T else []T,
+pub fn copyFrom(comptime T: type, dest: []T, addr: VirtAddr, len: usize) !void {
+    try verifyInUserMemory(addr, len);
 
-    pub const Error = AccesError;
+    return userMemcpyWrapper(@ptrCast(dest), @as([*]u8, @ptrFromInt(addr))[0..len]);
+}
 
-    pub fn len(slice: @This()) usize {
-        return slice.ptr.len;
+pub fn copyTo(comptime T: type, src: []const T, addr: VirtAddr, len: usize) !void {
+    try verifyInUserMemory(addr, len);
+
+    return userMemcpyWrapper(@as([*]u8, @ptrFromInt(addr))[0..len], @ptrCast(src));
+}
+
+fn userMemcpyWrapper(dest: []u8, src: []const u8) !void {
+    if (dest.len != src.len) {
+        @panic("user copy length mismatch");
     }
 
-    /// Return error if fault occured
-    fn check() !void {
-        const thread = Thread.current();
-        if (!thread.user_memory_fault) return;
+    return switch (userMemcpy(dest.ptr, src.ptr, dest.len)) {
+        0 => {},
+        else => AccesError.InvalidUserPtr,
+    };
+}
 
-        thread.user_memory_fault = false;
+extern fn userMemcpy(dest: [*]u8, src: [*]const u8, len: usize) u32;
 
-        return Error.InvalidUserPtr;
+comptime {
+    asm (
+        \\ .global userMemcpy
+        \\ .global userMemcpyEnd
+    );
+
+    switch (kernel.arch) {
+        .riscv => asm (
+            \\userMemcpy:
+            \\  add a2, a2, a1
+            \\userMemcpyLoop:
+            \\  beq a1, a2, userMemcpyEndOk
+            \\  lb t0, (a1)
+            \\  sb t0, (a0)
+            \\  addi a0, a0, 1
+            \\  addi a1, a1, 1
+            \\  j userMemcpyLoop
+            \\userMemcpyEndOk:
+            \\  li a0, 0    
+            \\userMemcpyEnd:
+            \\  ret
+        ),
     }
+}
 
-    pub fn sublice(slice: @This(), from: usize, to: usize) @This() {
-        return .{.ptr = slice.ptr[from..to]};
-    }
-
-    pub fn init(addr: VirtAddr, length: usize) !@This() {
-        try verifyInUserMemory(addr, length*@sizeOf(T));
-        if (!mem.isAligned(addr, @alignOf(T))) return Error.InvalidUserPtr;
-
-        return .{.ptr = @as([*]T, @ptrFromInt(addr))[0..length]};
-    }
-
-
-    /// Write val to element at idx of user slice
-    /// Returns error if out of bounds
-    pub fn set(slice: @This(), idx: usize, val: T) Error!void {
-        if (idx >= slice.ptr.len) return error.InvalidUserPtr;
-        slice.ptr[idx] = val;
-        try check();
-    }
-
-    /// Reads element at idx of user slice
-    /// Returns error if out of bounds
-    pub fn get(slice: @This(), idx: usize) Error!T {
-        if (idx >= slice.ptr.len) return error.InvalidUserPtr;
-        const val = slice.ptr[idx];
-        try check();
-        return val;
-    }
-
-    /// Safely copy kernel memory to user memory
-    pub fn copyTo(dest: @This(), src: []const T) Error!void {
-        @memcpy(dest, src);
-        try check();
-    }
-
-    /// Safely copy user memory to kernel memory
-    pub fn copyFrom(src: @This(), dest: []T) Error!void {
-        @memcpy(dest, src);
-        try check();
-    }
-};}

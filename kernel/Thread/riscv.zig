@@ -42,10 +42,8 @@ pub const Regs = struct {
     t6: usize,
     pc: VirtAddr,
     status: csr.Status,
-
-    pub const sp_idx = 2;
-    pub const tp_idx = 4;
-    pub const a0_idx = 10;
+    tval: usize,
+    cause: csr.Cause,
 
     pub fn init() Regs {
         return std.mem.zeroInit(Regs, .{
@@ -58,23 +56,9 @@ pub const Regs = struct {
         });
     }
 
-    pub fn setSP(regs: *Regs, sp: usize) void {
-        regs.x[sp_idx] = sp;
-    }
-
-    pub fn copyMessage(sender: *Thread, receiver_regs: *Regs) void {
-        sender.regs.setResult(0);
-
-        receiver_regs.x[a0_idx] = @intCast(@intFromEnum(sender.id));
-
-        for (a0_idx+1..a0_idx+8) |i| {
-            receiver_regs.x[i] = sender.regs.x[i];
-        }
-    }
-
-    pub fn setResult(regs: *Regs, val: usize) void {
-        regs.x[a0_idx] = val;
-    }
+    pub fn setReturn(regs: *Regs, val: usize) void {
+        regs.a0 = val;
+    } 
 };
 
 /// State of registers in kernel mode

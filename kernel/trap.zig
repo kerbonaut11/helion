@@ -18,7 +18,7 @@ pub const @"return" = arch.ret;
 pub const interruptEnabled = arch.interruptEnabled;
 pub const waitForInterrupt = arch.waitForInterrupt;
 
-const PageFaultCause = enum {
+pub const PageFaultCause = enum {
     read,
     write,
     execute,
@@ -38,26 +38,37 @@ pub fn interruptEnable(on: bool) bool {
     return prev;
 }
 
-pub fn handlePageFault(unaligned_addr: VirtAddr, cause: PageFaultCause) void {
-    std.log.debug("fault {} at {x}", .{cause, unaligned_addr});
+/// Page fault while in kernel mode
+pub fn handleKernelPageFault(regs: *Thread.Regs, addr: VirtAddr, cause: PageFaultCause) noreturn {
+    if (!mem.isKernelAddr(addr)) {
+        tryHandlePageFault(addr, cause) catch {
+            regs.pc = mem.symbolAddr("userMemcpyEnd");
+            std.log.debug("pc = {x}", .{regs.pc});
+            regs.setReturn(1); // return error
+        };
 
-    const addr = mem.alignToPage(unaligned_addr);
+        @"return"(regs);
+    }
+    
+    std.debug.panicExtra(regs.pc, "kernel fault accessing {x}", .{addr});
+}
+
+pub fn handlePageFault(addr: VirtAddr, cause: PageFaultCause) void {
+    tryHandlePageFault(addr, cause) catch @panic("todo: real fault");
+}
+
+/// Tries to handle fault because of missing page
+/// returns error.InvalidUserPtr
+pub fn tryHandlePageFault(addr: VirtAddr, cause: PageFaultCause) !void {
+    const page_addr = mem.alignToPage(addr);
     const thread = Thread.current();
     const addr_space = thread.addr_space.?;
 
     addr_space.lock.aquire();
     defer addr_space.lock.release();
 
-    const area = addr_space.areas.find(addr) orelse return handleRealFault(addr, cause);
-    if (area.backing == .free or !cause.validFor(area.flags)) return handleRealFault(addr, cause);
+    const area = addr_space.areas.find(addr) orelse return error.InvalidUserPtr;
+    if (area.backing == .free or !cause.validFor(area.flags)) return error.InvalidUserPtr;
 
-    area.populatePage(addr_space, addr) catch |err| {
-        std.log.debug("fault load: {}", .{err});
-        return handleRealFault(addr, cause);
-    };
-}
-
-/// Page fault is not evicted page or cow but segfault
-fn handleRealFault(addr: VirtAddr, cause: PageFaultCause) void {
-    std.debug.panic("handle fault at {x} {}", .{addr, cause});
+    try area.populatePage(addr_space, page_addr);
 }

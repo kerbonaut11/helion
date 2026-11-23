@@ -6,8 +6,6 @@ const mem = kernel.mem;
 const paging = kernel.mem.paging;
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
-const UserSliceConst = kernel.mem.UserSliceConst;
-const UserSlice = kernel.mem.UserSlice;
 const helion = @import("helion");
 const MapFlags = helion.mem.MapFlags;
 const NewThreadArgs = helion.Thread.NewArgs;
@@ -21,7 +19,7 @@ pub fn do(num: Number, args: [6]usize) usize {
         .mmap => wrap(mmap, args),
 
         .self_thread => wrap(selfThread, args),
-        .new_thread => wrap(newThread, args),
+        .new_thread => unreachable,
         .yield => wrap(yield, args),
 
         _ => @panic("todo")
@@ -36,10 +34,20 @@ fn logSyscall(comptime fmt: []const u8, args: anytype) void {
 }
 
 fn printDebug(addr: VirtAddr, len: usize) !void  {
-    const buf = try UserSliceConst(u8).init(addr, len);
-    for (0..buf.len()) |i| {
-        try debug.log_writer.writeByte(try buf.get(i));
+    var buf: [4096]u8 = undefined;
+    var current_addr = addr;
+    var len_left = len;
+
+    while (len_left != 0) {
+        const bytes_copied = @min(len_left, buf.len);
+        try mem.user.copyFrom(u8, buf[0..bytes_copied], current_addr, bytes_copied);
+
+        try debug.log_writer.writeAll(buf[0..bytes_copied]);
+
+        current_addr += bytes_copied;
+        len_left -= bytes_copied;
     }
+
     try debug.log_writer.flush();
 }
 
@@ -60,21 +68,6 @@ fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
 
 fn selfThread() !Thread.Id {
     return Thread.current().id;
-}
-
-fn newThread(args_addr: VirtAddr) !void {
-    //const usr_args = try UserSlice(NewThreadArgs).init(args_addr, 1);
-    //var args = try usr_args.get(0);
-
-    //const addr_space = if (args.new_address_space) null else Thread.current().addr_space;
-    //const new = try Thread.init(addr_space);
-    //new.regs.pc = args.entry;
-
-    //args.thread_id = new.id;
-
-    //try usr_args.set(0, args);
-    _ = args_addr;
-    @panic("todo: update");
 }
 
 fn yield() !void {
