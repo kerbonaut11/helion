@@ -29,7 +29,6 @@ pub const WaitState = enum(u32) {
 };
 
 pub const Regs = arch.Regs;
-pub const KernelRegs = arch.KernelRegs;
 
 pub const Id = helion.Thread.Id;
 
@@ -64,7 +63,7 @@ time_balance: i64 = 0,
 active_time_stamp: schedule.TimeVal,
 
 /// Registers saved during context switch
-kernel_regs: KernelRegs,
+regs: Regs,
 
 pub const byId = schedule.threadById;
 
@@ -100,7 +99,7 @@ pub fn init(options: InitOptions) !*Thread {
         .addr_space = addr_space,
 
         .kernel_stack_top = stack_top,
-        .kernel_regs = .init(stack_top, options.func),
+        .regs = .init(stack_top, options.func),
     };
 
     return thread;
@@ -128,8 +127,8 @@ pub fn runUser(file: *File) !noreturn {
     const thread = Thread.current();
     const elf = try Elf.init(file);
 
-    var regs = Regs.init();
-    regs.pc = elf.header.entry;
+    var regs = trap.Regs.init();
+    regs.setPc(elf.header.entry);
     
     {
         thread.addr_space.?.lock.aquire();

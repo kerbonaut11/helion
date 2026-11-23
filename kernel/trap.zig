@@ -12,6 +12,9 @@ const arch = switch (kernel.arch) {
     .riscv => riscv,
 };
 
+/// State of processor after trap
+/// Has getter/setter for pc, stack pointer and return
+pub const Regs = arch.Regs;
 pub const init = arch.init;
 pub const @"return" = arch.ret;
 
@@ -39,18 +42,17 @@ pub fn interruptEnable(on: bool) bool {
 }
 
 /// Page fault while in kernel mode
-pub fn handleKernelPageFault(regs: *Thread.Regs, addr: VirtAddr, cause: PageFaultCause) noreturn {
+pub fn handleKernelPageFault(regs: *Regs, addr: VirtAddr, cause: PageFaultCause) noreturn {
     if (!mem.isKernelAddr(addr)) {
         tryHandlePageFault(addr, cause) catch {
-            regs.pc = mem.symbolAddr("userMemcpyEnd");
-            std.log.debug("pc = {x}", .{regs.pc});
+            regs.setPc(mem.symbolAddr("userMemcpyEnd"));
             regs.setReturn(1); // return error
         };
 
         @"return"(regs);
     }
     
-    std.debug.panicExtra(regs.pc, "kernel fault accessing {x}", .{addr});
+    std.debug.panicExtra(regs.getPc(), "kernel fault accessing {x}", .{addr});
 }
 
 pub fn handlePageFault(addr: VirtAddr, cause: PageFaultCause) void {
