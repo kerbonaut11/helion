@@ -127,6 +127,8 @@ pub fn receive(queue: *Queue) ?[]const Buffer {
 
         if (!descriptor.flags.has_next) break;
         descriptor_idx = descriptor.next;
+
+        queue.free_descriptors.set(descriptor_idx);
     }
 
     queue.last_used_idx +%= 1;
