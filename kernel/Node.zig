@@ -3,6 +3,7 @@ const std = @import("std");
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const File = kernel.fs.File;
+const Dir = kernel.fs.Dir;
 const Node = @This();
 
 /// Returns first segment of path and the rest, null if empty
@@ -24,6 +25,7 @@ pub fn pathLast(path: []const u8) ?struct{[]const u8, []const u8} {
 const Resource = union(enum) {
     none,
     file: *File,
+    dir: *Dir,
 };
 
 path: []const u8,
@@ -62,6 +64,7 @@ pub fn addChild(node: *Node, path: []const u8, resource: Resource) !*Node {
         const put_res = try current.children.getOrPut(gpa, segment);
         if (!put_res.found_existing) {
             put_res.value_ptr.* = try current.initChild(segment);
+            put_res.key_ptr.* = pathLast(put_res.value_ptr.*.path).?[0]; // Use end of allocated full path as key
         }
 
         current = put_res.value_ptr.*;

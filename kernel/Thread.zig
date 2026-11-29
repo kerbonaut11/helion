@@ -120,7 +120,7 @@ pub fn initInitThread() !*Thread {
 }
 
 pub fn getInitExecutable() !*File {
-    return Node.byPath("drive/virtio0p0").?.resource.file;
+    return Node.byPath("kernel/fs.zig").?.resource.file;
 }
 
 /// Run current thread
