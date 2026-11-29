@@ -7,6 +7,7 @@ const device_tree = kernel.device_tree;
 const Cpu = kernel.Cpu;
 const BlockDevice = kernel.BlockDevice;
 const Thread = kernel.Thread;
+const Node = kernel.Node;
 
 const stack_size = 2*1024*1024; // 2Mib
 export const init_stack align(32) linksection(".init_stack") = std.mem.zeroes([stack_size]u8);
@@ -79,6 +80,8 @@ fn tryInit() !noreturn {
     try device_tree.initIrq();
 
     _ = try Thread.initInitThread();
+
+    try Node.initTree();
 
     try device_tree.initDevices();
 

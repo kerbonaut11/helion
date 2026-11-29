@@ -24,8 +24,7 @@ pub const Cpu = @import("Cpu.zig");
 pub const Elf = @import("util/Elf.zig");
 pub const RefCount = @import("util/RefCount.zig");
 pub const AVLTree = @import("util/avl_tree.zig").AVLTree;
-pub const Namespace = @import("Namespace.zig");
-pub const Object = @import("Object.zig");
+pub const Node = @import("Node.zig");
 pub fn Queue(comptime T: type) type {
     return std.PriorityQueue(T, void, struct{
         fn f(_: void, _: T, _: T) std.math.Order {return std.math.Order.eq;}
