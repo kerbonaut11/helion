@@ -14,6 +14,7 @@ const Cpu = kernel.Cpu;
 const Mutex = kernel.sync.Mutex;
 const Elf = kernel.Elf;
 const File = kernel.fs.File;
+const Node = kernel.Node;
 const Atomic = kernel.sync.Atomic;
 const Thread = @This();
 
@@ -119,7 +120,7 @@ pub fn initInitThread() !*Thread {
 }
 
 pub fn getInitExecutable() !*File {
-    return &kernel.BlockDevice.list.items[0].partitions[0].file;
+    return Node.byPath("drive/virtio0p0").?.resource.file;
 }
 
 /// Run current thread

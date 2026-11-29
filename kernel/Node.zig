@@ -2,6 +2,7 @@ const kernel = @import("kernel");
 const std = @import("std");
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
+const File = kernel.fs.File;
 const Node = @This();
 
 /// Returns first segment of path and the rest, null if empty
@@ -22,6 +23,7 @@ pub fn pathLast(path: []const u8) ?struct{[]const u8, []const u8} {
 
 const Resource = union(enum) {
     none,
+    file: *File,
 };
 
 path: []const u8,
@@ -41,19 +43,21 @@ pub fn initTree() !void {
         .parent = root,
         .path = "",
     };
+
+    _ = try addAbsolute("drive", .none);
 }
 
-pub fn addAbsolute(path: []const u8) !*Node {
-    return root.addChild(path);
+pub fn addAbsolute(path: []const u8, resource: Resource) !*Node {
+    return root.addChild(path,resource);
 }
 
 /// Create node at path if it doesn't exist
-pub fn addChild(node: *Node, path: []const u8) !*Node {
+pub fn addChild(node: *Node, path: []const u8, resource: Resource) !*Node {
     var current = node;
     var path_left = path;
 
     while (true) {
-        const segment, path_left = pathFirst(path_left) orelse return current;
+        const segment, path_left = pathFirst(path_left) orelse break;
 
         const put_res = try current.children.getOrPut(gpa, segment);
         if (!put_res.found_existing) {
@@ -62,6 +66,11 @@ pub fn addChild(node: *Node, path: []const u8) !*Node {
 
         current = put_res.value_ptr.*;
     }
+
+    if (current.resource != .none) return error.Exists;
+    current.resource = resource;
+
+    return current;
 }
 
 fn initChild(parent: *Node, name: []const u8) !*Node {

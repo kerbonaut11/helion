@@ -11,35 +11,37 @@ const BlockDevice = kernel.BlockDevice;
 const Request = kernel.BlockDevice.Request;
 const File = kernel.fs.File;
 const Thread = kernel.Thread;
+const Node = kernel.Node;
 const Partition = @This();
 
 name: []const u8,
 block_device: *BlockDevice,
-file_system: ?*FileSystem = null,
-
 start_phys_block: u64,
-num_phys_blocks: u64,
+block_capacity: u64,
 logical_per_physical_log2: std.math.Log2Int(usize) = 0,
 block_size_log2: std.math.Log2Int(usize), 
 
 file: File,
 
-pub fn init(block_device: *BlockDevice, name: []const u8, start_block: u64, num_blocks: u64) !*Partition {
+pub fn init(block_device: *BlockDevice, name: []const u8, start_block: u64, block_capacity: u64) !*Partition {
     const partition = try gpa.create(Partition);
 
     partition.* = .{
         .block_device = block_device,
         .name = try gpa.dupe(u8, name),
-        .num_phys_blocks = num_blocks,
         .start_phys_block = start_block,
+        .block_capacity = block_capacity,
         .block_size_log2 = block_device.block_size_log2,
         .file = .{
-            .size = num_blocks * block_device.blockSize(),
+            .size = block_capacity * block_device.blockSize(),
+            .node = undefined,
             .cache = .init(&.{
                 .read_frame = fileReadFrame,
             })
         },
     };
+
+    partition.file.node = try Node.byPath("drive").?.addChild(partition.name, .{.file = &partition.file});
 
     return partition;
 }
@@ -75,6 +77,10 @@ pub inline fn logicalToPhysicalBlock(partition: *Partition, logical: u64) u64 {
     return logical << partition.logical_per_physical_log2;
 }
 
+pub inline fn physicalToLogicalBlock(partition: *Partition, physical: u64) u64 {
+    return @shrExact(physical, partition.logical_per_physical_log2);
+}
+
 pub inline fn blockSize(partition: *Partition) usize {
     return @as(usize, 1) << partition.block_size_log2;
 }
@@ -84,6 +90,7 @@ pub fn setBlockSize(partition: *Partition, size: usize) !void {
 
     partition.block_size_log2 = std.math.log2_int(usize, size);
     partition.logical_per_physical_log2 = partition.block_size_log2 - partition.block_device.block_size_log2;
+    partition.block_capacity >>= partition.logical_per_physical_log2;
 }
 
 pub fn defaultName(block_device: *BlockDevice, num: usize) ![]const u8 {
@@ -132,14 +139,14 @@ pub fn tryProbeFs(partition: *Partition) !void {
     });
 
     probe: {
-        if (try partition.probeFsInner(first_page, fs.ext2.FileSystem)) break :probe;
+        if (try partition.probeFsInner(first_page, fs.tar)) break :probe;
 
         std.log.warn("found no fs for partition {s}{s}", .{partition.block_device.name, partition.name});
     } 
 }
 
-fn probeFsInner(partition: *Partition, first_page: mem.PhysAddr, comptime Fs: type) !bool {
-    partition.file_system = Fs.init(partition, first_page) catch |err| {
+fn probeFsInner(partition: *Partition, first_page: mem.PhysAddr, comptime fs_impl: type) !bool {
+    fs_impl.init(partition, first_page) catch |err| {
         return if (err == error.BadMagic) false else err;
     };
 

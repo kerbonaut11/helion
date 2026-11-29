@@ -101,7 +101,6 @@ fn printInitInfo(block_device: *BlockDevice) void {
     std.log.info("added block device {s}", .{block_device.name});
 
     for (block_device.partitions) |p| {
-        const fs_name = if (p.file_system) |x| x.name else "raw";
-        std.log.info("partition {s} {s}", .{p.name, fs_name});
+        std.log.info("partition {s}", .{p.name});
     }
 }
