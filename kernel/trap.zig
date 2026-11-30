@@ -64,7 +64,7 @@ pub fn handlePageFault(addr: VirtAddr, cause: PageFaultCause) void {
 pub fn tryHandlePageFault(addr: VirtAddr, cause: PageFaultCause) !void {
     const page_addr = mem.alignToPage(addr);
     const thread = Thread.current();
-    const addr_space = thread.addr_space.?;
+    const addr_space = thread.addr_space;
 
     addr_space.lock.aquire();
     defer addr_space.lock.release();

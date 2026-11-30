@@ -52,7 +52,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
 }
 
 fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
-    const addr_space = Thread.current().addr_space orelse return error.InvalidParam;
+    const addr_space = Thread.current().addr_space;
 
     try mem.user.verifyInUserMemory(addr, len);
 

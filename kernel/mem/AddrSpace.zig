@@ -21,7 +21,7 @@ const Areas = kernel.AVLTree(Area, PhysAddr, Area.compare);
 
 ref_count: RefCount = .{},
 areas: Areas,
-areas_list: std.DoublyLinkedList,
+areas_list: std.DoublyLinkedList = .{},
 lock: Mutex = .{},
 root_table: Table,
 
@@ -37,7 +37,6 @@ pub fn init() !*AddrSpace {
     addr_space.* = .{
         .root_table = new_root,
         .areas = .init(kernel.gpa),
-        .areas_list = .{},
     };
 
     _ = try addr_space.addArea(null, .{
@@ -48,6 +47,27 @@ pub fn init() !*AddrSpace {
     });
 
     return addr_space;
+}
+
+/// Get empty address space for kernel
+pub fn getKernel() !*AddrSpace {
+    const s = struct {
+        var lock: Mutex = .{};
+        var init: bool = false;
+        var addr_space: AddrSpace = undefined;
+    };
+
+    s.lock.aquire();
+    defer s.lock.release();
+
+    if (!s.init) {
+        s.addr_space = .{
+            .root_table = Table.getRoot(),
+            .areas = .init(std.mem.Allocator.failing),
+        };
+    }
+
+    return &s.addr_space;
 }
 
 pub const addRef = RefCount.addRefFn(AddrSpace);

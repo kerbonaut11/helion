@@ -38,7 +38,7 @@ id: Id,
 /// Can only run in kernel mode
 kernel_worker: bool = false,
 
-addr_space: ?*AddrSpace,
+addr_space: *AddrSpace,
 
 /// Start of the kernel stack
 /// Used as stack pointer after interrupts
@@ -73,8 +73,8 @@ pub const StartFunc = *const fn () callconv(.c) void;
 pub const InitOptions = struct {
     kernel_worker: bool,
     wait_state: WaitState = .ready,
-    addr_space: ?*AddrSpace = null,
     func: StartFunc,
+    addr_space: ?*AddrSpace = null,
 };
 
 pub fn init(options: InitOptions) !*Thread {
@@ -82,11 +82,12 @@ pub fn init(options: InitOptions) !*Thread {
 
     debug.assert(!options.kernel_worker or options.addr_space == null);
 
-    const addr_space = if (options.addr_space) |as| 
-        as.addRef() 
-    else if (!options.kernel_worker)
-        try AddrSpace.init()
-    else null;
+    const addr_space = if (options.kernel_worker)
+        try AddrSpace.getKernel()
+    else if (options.addr_space) |as|
+        as.addRef()
+    else 
+        try AddrSpace.init();
 
     const stack_top = try mem.allocKernelStack();
 
@@ -114,7 +115,7 @@ pub fn initInitThread() !*Thread {
 
     thread.cpu = Cpu.current();
     Cpu.current().thread = thread;
-    thread.addr_space.?.makeCurrent();
+    thread.addr_space.makeCurrent();
 
     return thread;
 }
@@ -132,10 +133,10 @@ pub fn runUser(file: *File) !noreturn {
     regs.setPc(elf.header.entry);
     
     {
-        thread.addr_space.?.lock.aquire();
-        defer thread.addr_space.?.lock.release();
+        thread.addr_space.lock.aquire();
+        defer thread.addr_space.lock.release();
 
-        try elf.load(thread.addr_space.?);
+        try elf.load(thread.addr_space);
 
         regs.sp = try thread.loadUserStack(elf);
     }
@@ -149,7 +150,7 @@ fn loadUserStack(thread: *Thread, elf: Elf) !usize {
     const addr = elf.maxAddr();
     const size = mem.mib;
 
-    _ = try thread.addr_space.?.mmap(.{
+    _ = try thread.addr_space.mmap(.{
         .addr = addr,
         .size = size,
         .backing = .anonymous,
@@ -183,7 +184,7 @@ pub fn switchTo(new: *Thread) void {
     new.cpu = old.cpu;
     old.cpu = null;
 
-    if (new.addr_space) |as| as.makeCurrent();
+    new.addr_space.makeCurrent();
     Cpu.current().thread = new;
 
     schedule.updateSwitchTime(old, new);
