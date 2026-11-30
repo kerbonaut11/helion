@@ -15,6 +15,7 @@ const Mutex = kernel.sync.Mutex;
 const Elf = kernel.Elf;
 const File = kernel.fs.File;
 const Node = kernel.Node;
+const Handle = kernel.Handle;
 const Atomic = kernel.sync.Atomic;
 const Thread = @This();
 
@@ -39,6 +40,8 @@ id: Id,
 kernel_worker: bool = false,
 
 addr_space: *AddrSpace,
+
+handles: *Handle.List,
 
 /// Start of the kernel stack
 /// Used as stack pointer after interrupts
@@ -75,6 +78,7 @@ pub const InitOptions = struct {
     wait_state: WaitState = .ready,
     func: StartFunc,
     addr_space: ?*AddrSpace = null,
+    handles: ?*Handle.List = null,
 };
 
 pub fn init(options: InitOptions) !*Thread {
@@ -83,11 +87,18 @@ pub fn init(options: InitOptions) !*Thread {
     debug.assert(!options.kernel_worker or options.addr_space == null);
 
     const addr_space = if (options.kernel_worker)
-        try AddrSpace.getKernel()
-    else if (options.addr_space) |as|
-        as.addRef()
+        AddrSpace.getKernel()
+    else if (options.addr_space) |addr_space|
+        addr_space.addRef()
     else 
         try AddrSpace.init();
+
+    const handles = if (options.kernel_worker)
+        Handle.List.getKernel()
+    else if (options.handles) |handles|
+        handles.addRef()
+    else 
+        try Handle.List.init();
 
     const stack_top = try mem.allocKernelStack();
 
@@ -99,6 +110,7 @@ pub fn init(options: InitOptions) !*Thread {
         .cpu = null,
 
         .addr_space = addr_space,
+        .handles = handles,
 
         .kernel_stack_top = stack_top,
         .regs = .init(stack_top, options.func),

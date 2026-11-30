@@ -1,0 +1,72 @@
+//! Userspace opened resource refrenced by file descriptor
+const std = @import("std");
+const kernel = @import("kernel");
+const gpa = kernel.gpa;
+const RefCount = kernel.RefCount;
+const Mutex = kernel.sync.Mutex;
+
+pub const Handle = union(enum) {
+    free,
+
+    fn checkNotFree(handle: Handle) ?Handle {
+        return if (handle == .free) null else handle;
+    }
+
+    pub const Id = enum(i32) {
+        _,
+    };
+
+    pub const List = struct {
+        ref_count: RefCount = .{},
+        lock: Mutex = .{},
+        array: std.ArrayList(Handle) = .empty,
+
+        pub fn init() !*List {
+            const list = try gpa.create(List);
+            list.* = .{};
+            return list;
+        }
+
+        var kernel_dummy = List{};
+
+        pub fn getKernel() *List {
+            return kernel_dummy.addRef();
+        }
+
+        pub const addRef = RefCount.addRefFn(List);
+        pub const releaseRef = RefCount.releaseRefFn(List);
+
+        fn getPtr(list: *List, handle: Handle.Id) ?*Handle {
+            const raw_handle: i32 = @intFromEnum(handle);
+            if (raw_handle < 0 and raw_handle >= list.array.items.len) return null;
+            return &list.array.items[@intCast(raw_handle)];
+        }
+
+        pub fn get(list: *List, handle: Handle.Id) ?Handle {
+            list.lock.aquire();
+            defer list.lock.release();
+
+            const ptr = list.getPtr(handle) orelse return null;
+            return checkNotFree(ptr.*);
+        }
+
+        /// Returns old value or null if handle is out of bounds
+        pub fn set(list: *List, handle: Handle.Id, new: Handle) ?Handle {
+            list.lock.aquire();
+            defer list.lock.release();
+
+            const ptr = list.getPtr(handle) orelse return null;
+            const prev = ptr.*;
+            ptr.* = new;
+            return checkNotFree(prev);
+        }
+
+        pub fn alloc(list: *List, val: Handle) !Handle.Id {
+            list.lock.aquire();
+            defer list.lock.release();
+
+            try list.array.append(gpa, val);
+            return @enumFromInt(list.array.items.len-1);
+        }
+    };
+};

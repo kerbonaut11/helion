@@ -50,7 +50,7 @@ pub fn init() !*AddrSpace {
 }
 
 /// Get empty address space for kernel
-pub fn getKernel() !*AddrSpace {
+pub fn getKernel() *AddrSpace {
     const s = struct {
         var lock: Mutex = .{};
         var init: bool = false;
