@@ -41,12 +41,10 @@ pub fn init(base: mem.PhysAddr) !*irq.Controller {
             .vtable = &vtable,
         },
     };
-    plic.route(8, Cpu.current().id);
     return &plic.controller;
 }
 
 pub fn route(plic: *Plic, irq_id: irq.Id, cpu: Cpu.Id) void {
-    plic.priorities[irq_id] = 1;
     plic.ctx[cpuToCtx(cpu)].priority_threshold = 0;
 
     const bit_set = &plic.enabled[cpuToCtx(cpu)];
@@ -68,6 +66,10 @@ pub fn end(controller: *irq.Controller, id: irq.Id) void {
 pub fn enable(controller: *irq.Controller, id: irq.Id, on: bool) void {
     const plic = controller.upcast(Plic);
     plic.priorities[id] = @intFromBool(on);
+
+    for (Cpu.list) |cpu| {
+        plic.route(id, cpu.id);
+    }
 }
 
 /// Each hart has context for S and M mode

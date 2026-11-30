@@ -95,6 +95,7 @@ pub fn addHandler(options: Handler.Options) !void {
         .late = options.late,
     };
 
+    controller.enable(options.id, true);
     try handlers.put(gpa, options.id, handler);
 }
 

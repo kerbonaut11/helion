@@ -56,4 +56,4 @@ pub inline fn current() *Cpu {
 
 const max_cpus = 64;
 var list_buf: [max_cpus]*Cpu = undefined;
-var list: []*Cpu = list_buf[0..0];
+pub var list: []*Cpu = list_buf[0..0];

@@ -7,7 +7,7 @@ const Device = kernel.io.virtio.Device;
 const Queue = @This();
 
 /// Queue must fit in single page
-pub const size = 128;
+pub const size = 64;
 
 pub const Data = extern struct {
     const Descriptor = extern struct {
@@ -50,8 +50,6 @@ idx: u32,
 data: *volatile Data,
 free_descriptors: std.bit_set.ArrayBitSet(usize, size),
 
-/// number of buffers submitted to device
-submitted_buffers: u32,
 /// temporary storage for used buffers
 buffers: std.ArrayList(Buffer),
 /// idx of last received buffer
@@ -77,7 +75,6 @@ pub fn init(gpa: std.mem.Allocator, device: Device, idx: u32) !Queue {
         .idx = idx,
         .data = @ptrCast(data),
         .free_descriptors = .full,
-        .submitted_buffers = 0,
         .buffers = try .initCapacity(gpa, 32),
         .last_used_idx = 0,
     };
@@ -91,7 +88,6 @@ pub const Buffer = struct {
 
 pub fn submit(queue: *Queue, device: Device, buffers: []const Buffer) !void {
     if (queue.free_descriptors.count() < buffers.len) return error.WouldBlock;
-    if (queue.submitted_buffers >= size-1) return error.WouldBlock;
 
     var it = std.mem.reverseIterator(buffers);
     var next_desc: ?u16 = null;
@@ -103,8 +99,6 @@ pub fn submit(queue: *Queue, device: Device, buffers: []const Buffer) !void {
     queue.data.available.ring[queue.data.available.idx % size] = next_desc.?;
     queue.data.available.idx +%= 1;
 
-    queue.submitted_buffers += 1;
-
     device.regs.queue_notify = queue.idx;
 }
 
@@ -112,11 +106,11 @@ pub fn submit(queue: *Queue, device: Device, buffers: []const Buffer) !void {
 pub fn receive(queue: *Queue) ?[]const Buffer {
     if (queue.last_used_idx == queue.data.used.idx) return null;
 
-    var descriptor_idx = queue.data.used.ring[queue.last_used_idx].id;
+    var descriptor_idx = queue.data.used.ring[queue.last_used_idx % size].id;
 
     queue.buffers.clearRetainingCapacity();
 
-    for (0..queue.data.used.ring[queue.last_used_idx].len) |_| {
+    for (0..queue.data.used.ring[queue.last_used_idx % size].len) |_| {
         const descriptor = queue.data.descriptors[descriptor_idx];
 
         queue.buffers.appendAssumeCapacity(.{
@@ -125,10 +119,10 @@ pub fn receive(queue: *Queue) ?[]const Buffer {
             .writeable = descriptor.flags.writeable,
         });
 
+        queue.free_descriptors.set(descriptor_idx);
+
         if (!descriptor.flags.has_next) break;
         descriptor_idx = descriptor.next;
-
-        queue.free_descriptors.set(descriptor_idx);
     }
 
     queue.last_used_idx +%= 1;
