@@ -133,7 +133,7 @@ pub fn initInitThread() !*Thread {
 }
 
 pub fn getInitExecutable() !*File {
-    return Node.byPath("kernel/fs.zig").?.resource.file;
+    return Node.byPath("system/init").?.resource.file;
 }
 
 /// Run current thread

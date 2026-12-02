@@ -100,26 +100,39 @@ fn makeImage(b: *Build, kernel: Build.LazyPath) Build.LazyPath {
     return kernel;
 }
 
-fn buildUserTest(b: *Build, config: Config) Build.LazyPath {
-    const module = b.addModule("user_test", .{
-        .root_source_file = b.path("user/test.zig"),
+fn buildInit(b: *Build, config: Config) Build.LazyPath {
+    const module = b.addModule("init", .{
+        .root_source_file = b.path("init/main.zig"),
         .target = config.getTarget(b),
         .optimize = config.optimize,
     });
     module.addImport("helion", b.modules.get("helion").?);
 
     const elf = b.addExecutable(.{
-        .name = "user-test",
+        .name = "init",
         .root_module = module,
         .use_lld = true,
         .use_llvm = true,
         .linkage = .static,
     });
-    elf.setLinkerScript(b.path("user/linker.ld"));
+    elf.setLinkerScript(b.path("init/linker.ld"));
 
     b.installArtifact(elf);
 
     return elf.getEmittedBin();
+}
+
+fn buildFs(b: *Build, config: Config) Build.LazyPath {
+    var mkfs = b.addSystemCommand(&.{"sh"});
+    mkfs.addFileArg2(b.path("build/mkfs.sh"), .{});
+
+    mkfs.addArg("-o");
+    const result = mkfs.addOutputFileArg2("fs.tar", .{});
+
+    mkfs.addArg("-f");
+    mkfs.addFileArg2(buildInit(b, config), .{.prefix = "system/init="});
+
+    return result;
 }
 
 fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
@@ -130,7 +143,7 @@ fn runStep(b: *Build, config: Config, image: Build.LazyPath) void {
 
     cmd.addArg("-drive");
     //cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", buildUserTest(b, config));
-    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", b.path("test.tar"));
+    cmd.addPrefixedFileArg("if=none,readonly=true,id=d0,file=", buildFs(b, config));
 
     cmd.addArgs(&.{"-device", "virtio-blk-device,drive=d0"});
     cmd.addArgs(&.{"-device", "virtio-gpu-device"});
