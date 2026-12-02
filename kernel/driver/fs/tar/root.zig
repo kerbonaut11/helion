@@ -99,7 +99,7 @@ pub const File = struct {
         const file = fs.File.fromCache(cache).upcast(File);
         try file.partition.submitAndWait(.{
             .op = .read,
-            .block = file.header.block + 1,
+            .block = file.header.block + 1 + file.partition.bytesToBlock(frame.offset * mem.page_size),
             .buffers = &.{.{
                 .addr = frame.physAddr(),
                 .size = frame.byteSize(),
@@ -164,7 +164,6 @@ fn scanFiles(partition: *Partition) !void {
     std.mem.sort(Header, files.items, {}, Header.lessThan);
 
     for (files.items) |*header| {
-        std.log.debug("{s}", .{header.name()});
         try initItem(partition, header);
     }
 }
