@@ -4,17 +4,33 @@ const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
+const File = kernel.fs.File;
+const Dir = kernel.fs.Dir;
+const Node = kernel.Node;
 
 pub const Handle = union(enum) {
     free,
+    node: *Node,
+    file: File.Handle,
+    dir: Dir.Handle,
 
     fn checkNotFree(handle: Handle) ?Handle {
         return if (handle == .free) null else handle;
     }
 
     pub const Id = enum(i32) {
+        nil = -1,
         _,
     };
+
+    /// Creates user handle from node
+    pub fn open(node: *Node, options: Node.OpenOptions) !Handle {
+        return switch (node.resource) {
+            .none => .{.node = node},
+            .file => |file| .{.file = try file.open(options)},
+            .dir => |dir| .{.dir = try dir.open(options)},
+        };
+    }
 
     pub const List = struct {
         ref_count: RefCount = .{},

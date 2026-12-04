@@ -50,3 +50,13 @@ pub fn fromCache(cache: *Cache) *File {
 pub fn upcast(file: *File, comptime T: type) *T {
     return @fieldParentPtr("interface", file);
 }
+
+pub fn open(file: *File, options: Node.OpenOptions) !Handle {
+    _ = options;
+    return .{.file = file};
+}
+
+pub const Handle = struct {
+    file: *File,
+
+};

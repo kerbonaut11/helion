@@ -22,3 +22,12 @@ pub fn getEntry(dir: *Dir, name: []const u8) ?*Node {
 fn getEntryFailing(_: *Dir, _: []const u8) ?*Node {
     return null;
 }
+
+pub fn open(dir: *Dir, options: Node.OpenOptions) !Handle {
+    _ = options;
+    return .{.dir = dir};
+}
+
+pub const Handle = struct {
+    dir: *Dir,
+};

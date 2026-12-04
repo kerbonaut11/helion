@@ -1,10 +1,13 @@
-const kernel = @import("kernel");
 const std = @import("std");
+const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
 const Node = @This();
+pub const OpenOptions = std.os.helion.OpenOptions;
+
+pub const path_max_size = 4096;
 
 /// Returns first segment of path and the rest, null if empty
 pub fn pathFirst(path: []const u8) ?struct{[]const u8, []const u8} {
@@ -95,6 +98,19 @@ pub fn byPath(path: []const u8) ?*Node {
 
         current = current.getChild(segment) orelse return null;
     }
+}
+
+/// Open for user
+pub fn open(node: *Node, path: []const u8, options: OpenOptions) !*Node {
+    const segment, const path_rest = pathFirst(path) orelse return node;
+
+    if (std.mem.eql(u8, segment, ".")) return node.open(path_rest, options);
+    if (std.mem.eql(u8, segment, "..")) return node.parent.open(path_rest, options);
+
+    // TODO check for creation
+    const child = node.getChild(segment) orelse return error.EntryNotFound;
+
+    return child.open(path_rest, options);
 }
 
 pub fn getChild(parent: *Node, name: []const u8) ?*Node {

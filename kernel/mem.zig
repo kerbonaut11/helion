@@ -1,5 +1,4 @@
 const std = @import("std");
-const helion = @import("helion");
 const kernel = @import("kernel");
 const debug = kernel.debug;
 
@@ -29,8 +28,6 @@ pub const gpa = heap.gpa;
 pub const AddrSpace = @import("mem/AddrSpace.zig");
 
 pub const user = @import("mem/user.zig");
-pub const UserSlice = user.Slice;
-pub const UserSliceConst = user.SliceConst;
 
 pub const kib = 1024;
 pub const mib = 1024*kib;
@@ -103,13 +100,35 @@ pub fn physToPtr(comptime T: type, addr: PhysAddr) T {
 pub fn divCeil(a: usize, b: usize) usize {
     return std.math.divCeil(usize, a, b) catch unreachable;
 }
-pub const alignUp = helion.mem.alignUp;
-pub const alignDown = helion.mem.alignDown;
-pub const alignToPage = helion.mem.alignToPage;
-pub const alignToNextPage = helion.mem.alignToNextPage;
-pub const isAligned = helion.mem.isAligned;
-pub const isPageAligned = helion.mem.isPageAligned;
-pub const addrToInt = helion.mem.addrToInt;
+pub fn alignUp(addr: usize, @"align": usize) usize {
+    return std.mem.alignForward(usize, addr, @"align");
+}
+
+pub fn alignDown(addr: usize, @"align": usize) usize {
+    return std.mem.alignBackward(usize, addr, @"align");
+}
+
+pub fn alignToPage(addr: usize) usize {
+    return std.mem.alignBackward(usize, addr, page_size);
+}
+
+pub fn alignToNextPage(addr: usize) usize {
+    return std.mem.alignForward(usize, addr, page_size);
+}
+
+// Conver pointer to usize or return usize
+pub fn addrToInt(x: anytype) usize {
+    return if (@typeInfo(@TypeOf(x)) == .pointer) @intFromPtr(x) else x;
+} 
+
+pub fn isAligned(addr: anytype, @"align": usize) bool {
+    return addrToInt(addr) % @"align" == 0;
+}
+
+pub fn isPageAligned(addr: anytype) bool {
+    return isAligned(addr, page_size);
+}
+
 
 pub const kernel_stacks_start = 0xffff830000000000;
 // address where the next kernel stack will be allocated

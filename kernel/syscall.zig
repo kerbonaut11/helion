@@ -6,10 +6,9 @@ const mem = kernel.mem;
 const paging = kernel.mem.paging;
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
-const helion = @import("helion");
-const MapFlags = helion.mem.MapFlags;
-const NewThreadArgs = helion.Thread.NewArgs;
-
+const Node = kernel.Node;
+const Handle = kernel.Handle;
+const helion = std.os.helion;
 pub const Number = helion.syscall.Number;
 
 pub fn do(num: Number, args: [6]usize) usize {
@@ -21,6 +20,8 @@ pub fn do(num: Number, args: [6]usize) usize {
         .self_thread => wrap(selfThread, args),
         .new_thread => unreachable,
         .yield => wrap(yield, args),
+
+        .open => wrap(open, args),
 
         _ => @panic("todo")
     };
@@ -51,7 +52,7 @@ fn printDebug(addr: VirtAddr, len: usize) !void  {
     try debug.log_writer.flush();
 }
 
-fn mmap(addr: usize, len: usize, flags: helion.mem.MapFlags) !usize {
+fn mmap(addr: usize, len: usize, flags: helion.MapFlags) !usize {
     const addr_space = Thread.current().addr_space;
 
     try mem.user.verifyInUserMemory(addr, len);
@@ -75,6 +76,22 @@ fn yield() !void {
     Thread.schedule.yield();
 }
 
+fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion.OpenOptions) !Handle.Id {
+    var path_buf: [Node.path_max_size]u8 = undefined;
+
+    const current = Thread.current();
+
+    if (path_len > Node.path_max_size) return error.InvalidParam;
+    const path = path_buf[0..path_len];
+    try mem.user.copyFrom(u8, path, path_addr, path_len);
+
+    _ = dir_hande;
+    const dir =  if (path[0] == '/') Node.root else @panic("todo");
+
+    const node = try dir.open(path, options);
+    const handle = try Handle.open(node, options);
+    return current.handles.alloc(handle);
+}
 
 pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
     const Args = std.meta.ArgsTuple(@TypeOf(f));

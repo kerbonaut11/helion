@@ -4,7 +4,7 @@ const mem = kernel.mem;
 const debug = kernel.debug;
 const PhysAddr = kernel.mem.PhysAddr;
 const VirtAddr = kernel.mem.VirtAddr;
-const helion = @import("helion");
+const helion = std.os.helion;
 
 pub const Table = @import("paging/Table.zig");
 
@@ -42,7 +42,7 @@ pub const Flags = packed struct {
     /// Don't flush from TLB after switch root table
     global: bool = false,
 
-    pub fn formMapFlags(flags: helion.mem.MapFlags) Flags {
+    pub fn formMapFlags(flags: helion.MapFlags) Flags {
         return .{
             .read = flags.read,
             .write = flags.write,

@@ -15,7 +15,7 @@ const debug = kernel.debug;
 const VirtAddr = kernel.mem.VirtAddr;
 const PhysAddr = kernel.mem.PhysAddr;
 const AddrSpace = @This();
-const helion = @import("helion");
+const helion = std.os.helion;
 
 const Areas = kernel.AVLTree(Area, PhysAddr, Area.compare);
 
@@ -205,7 +205,7 @@ pub fn addArea(addr_space: *AddrSpace, prev_node: ?*std.DoublyLinkedList.Node, a
 } 
 
 pub const MmapArgs = struct {
-    flags: helion.mem.MapFlags,
+    flags: helion.MapFlags,
     backing: Area.Backing,
 
     addr: VirtAddr,

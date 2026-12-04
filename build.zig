@@ -51,11 +51,6 @@ pub fn build(b: *Build) !void {
         .optimize = .Debug,
     };
 
-    const libhelion = b.addModule("helion", .{
-        .root_source_file = b.path("lib/root.zig"),
-    });
-    libhelion.addImport("helion", libhelion);
-
     const kernel = buildKernel(b, config);
     const image = makeImage(b, kernel);
 
@@ -72,7 +67,6 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
         .optimize = config.optimize,
     });
     module.addImport("kernel", module);
-    module.addImport("helion", b.modules.get("helion").?);
 
     const elf = b.addExecutable(.{
         .name = "kernel",
@@ -80,15 +74,10 @@ fn buildKernel(b: *Build, config: Config) Build.LazyPath {
         .use_lld = true,
         .use_llvm = true,
         .linkage = .static,
+        .zig_lib_dir = b.path("zig/lib"),
     });
     elf.setLinkerScript(b.path("kernel/linker.ld"));
     b.installArtifact(elf);
-
-    b.installDirectory(.{
-        .source_dir = elf.getEmittedDocs(),
-        .install_dir = .prefix,
-        .install_subdir = "docs",
-    });
 
     const bin = b.addObjCopy(elf.getEmittedBin(), .{.format = .binary});
 
@@ -106,7 +95,6 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
         .target = config.getTarget(b),
         .optimize = config.optimize,
     });
-    module.addImport("helion", b.modules.get("helion").?);
 
     const elf = b.addExecutable(.{
         .name = "init",
@@ -114,6 +102,7 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
         .use_lld = true,
         .use_llvm = true,
         .linkage = .static,
+        .zig_lib_dir = b.path("zig/lib"),
     });
     elf.setLinkerScript(b.path("init/linker.ld"));
 

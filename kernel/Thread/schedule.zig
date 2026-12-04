@@ -11,7 +11,7 @@ const Thread = kernel.Thread;
 var lock: Mutex = .{};
 
 var next_idx: usize = 0;
-var thread_list: @import("helion").HandleList(*Thread, Thread.Id)  = .empty;
+var thread_list: std.ArrayList(?*Thread)  = .empty;
 
 /// Returns next thread the scheduler wants to run
 /// May return current thread
@@ -24,7 +24,7 @@ pub fn tryGetNextThread() ?*Thread {
     var lowest_balance: i64 = std.math.maxInt(i64);
     var lowest_balanced_thread: ?*Thread = null;
 
-    for (thread_list.inner.items) |entry| {
+    for (thread_list.items) |entry| {
         const thread = entry orelse continue;
 
         thread.switch_lock.aquire();
@@ -67,14 +67,17 @@ pub fn addThread(thread: *Thread) !Thread.Id {
     lock.aquire();
     defer lock.release();
 
-    return try thread_list.alloc(thread, gpa);
+    try thread_list.append(gpa, thread);
+    return @fromBackingInt(@intCast(thread_list.items.len-1));
 }
 
 pub fn threadById(id: Thread.Id) !*Thread {
     lock.aquire();
     defer lock.release();
 
-    return thread_list.get(id) orelse return error.ThreadNotFound;
+    const idx = @backingInt(id);
+    if (idx < 0 or idx > thread_list.items.len) return error.ThreadNotFound;
+    return thread_list.items[@intCast(idx)] orelse return error.ThreadNotFound;
 }
 
 pub fn timerInterrupt() void {

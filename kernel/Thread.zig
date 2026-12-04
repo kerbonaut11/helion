@@ -1,5 +1,5 @@
 const std = @import("std");
-const helion = @import("helion");
+const helion = std.os.helion;
 const kernel = @import("kernel");
 const gpa = kernel.gpa;
 const AddrSpace = kernel.mem.AddrSpace;
@@ -32,7 +32,7 @@ pub const WaitState = enum(u32) {
 
 pub const Regs = arch.Regs;
 
-pub const Id = helion.Thread.Id;
+pub const Id = helion.ThreadId;
 
 id: Id,
 
