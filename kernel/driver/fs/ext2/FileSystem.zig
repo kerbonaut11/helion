@@ -40,8 +40,19 @@ pub const SuperBlock = extern struct {
     major_version: u32,
     reserve_user: u16,
     reserve_group: u16,
+
     first_non_reserved_inode: u32,
     inode_size: u16,
+    super_block_block_group: u16,
+    optional_features: packed struct(u16) {_pad: u16},
+    required_features: packed struct(u16) {
+        compression: bool,
+        dir_entry_type_field: bool,
+        journal_replay_needed: bool,
+        journal: bool,
+        _pad: u12,
+    },
+
 
     fn blockGroups(super_block: *const SuperBlock) !usize {
         const by_blocks = std.math.divCeil(u32, super_block.total_blocks, super_block.blocks_per_block_group) catch return error.BadFs;

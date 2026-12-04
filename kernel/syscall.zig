@@ -27,7 +27,7 @@ pub fn do(num: Number, args: [6]usize) usize {
     };
 }
 
-const syscall_log_enabled = false;
+const syscall_log_enabled = true;
 
 // Trace system call paramters
 fn logSyscall(comptime fmt: []const u8, args: anytype) void {

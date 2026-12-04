@@ -25,11 +25,21 @@ pub const Handle = union(enum) {
 
     /// Creates user handle from node
     pub fn open(node: *Node, options: Node.OpenOptions) !Handle {
+        _ = try checkType(node, options);
+
         return switch (node.resource) {
             .none => .{.node = node},
             .file => |file| .{.file = try file.open(options)},
             .dir => |dir| .{.dir = try dir.open(options)},
         };
+    }
+
+    fn checkType(node: *Node, options: Node.OpenOptions) !void {
+        switch (options.type) {
+            .any => {},
+            .file => if (node.resource != .file) return error.NotFile,
+            .dir => if (node.resource != .dir) return error.NotDir,
+        }
     }
 
     pub const List = struct {
