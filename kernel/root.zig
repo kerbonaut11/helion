@@ -15,6 +15,7 @@ pub const fs = @import("fs.zig");
 pub const mem = @import("mem.zig");
 pub const debug = @import("debug.zig");
 pub const sync = @import("sync.zig");
+pub const video = @import("video.zig");
 pub const device_tree = @import("device_tree.zig");
 pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");

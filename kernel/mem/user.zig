@@ -17,13 +17,13 @@ pub fn verifyInUserMemory(addr: VirtAddr, len: usize) !void {
 pub fn copyFrom(comptime T: type, dest: []T, addr: VirtAddr, len: usize) !void {
     try verifyInUserMemory(addr, len);
 
-    return userMemcpyWrapper(@ptrCast(dest), @as([*]u8, @ptrFromInt(addr))[0..len]);
+    return userMemcpyWrapper(@ptrCast(dest), @as([*]u8, @ptrFromInt(addr))[0..len*@sizeOf(T)]);
 }
 
 pub fn copyTo(comptime T: type, src: []const T, addr: VirtAddr, len: usize) !void {
     try verifyInUserMemory(addr, len);
 
-    return userMemcpyWrapper(@as([*]u8, @ptrFromInt(addr))[0..len], @ptrCast(src));
+    return userMemcpyWrapper(@as([*]u8, @ptrFromInt(addr))[0..len*@sizeOf(T)], @ptrCast(src));
 }
 
 fn userMemcpyWrapper(dest: []u8, src: []const u8) !void {

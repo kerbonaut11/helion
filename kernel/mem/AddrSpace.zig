@@ -100,6 +100,8 @@ pub const Area = struct {
             /// Offset in pages into file
             offset: usize,
         },
+        /// Mapping to some physical pages
+        io,
     };
 
     flags: paging.Flags,
@@ -188,6 +190,8 @@ pub const Area = struct {
                     area.flags,
                 );
             },
+
+            .io => unreachable, // IO mapping should be fully mapped
         }
     }
 
@@ -234,6 +238,26 @@ pub fn mmap(addr_space: *AddrSpace, args: MmapArgs) !VirtAddr {
     area.backing = args.backing;
 
     return start;
+}
+
+pub fn ioMapPages(addr_space: *AddrSpace, pages: []const PhysAddr, write: bool) !VirtAddr {
+    const args = MmapArgs{
+        .backing = .io,
+        .addr = 0,
+        .size = pages.len * mem.page_size,
+        .flags = .{
+            .write = write,
+            .no_cache = true,
+        },
+    };
+
+    const addr = try addr_space.mmap(args);
+
+    for (pages, 0..) |page, i| {
+        try paging.rawMapTo(addr_space.root_table, addr + i*mem.page_size, page, mem.page_size, paging.Flags.formMapFlags(args.flags));
+    }
+
+    return addr;
 }
 
 

@@ -17,7 +17,7 @@ virtio_device: virtio.Device,
 queue: virtio.Queue,
 scratch_page: PhysAddr,
 next_resource_id: u32 = 1,
-frame_buffer: FrameBuffer,
+frame_buffer: *FrameBuffer,
 
 pub fn init(virtio_device: virtio.Device) !void {
     try virtio_device.setFeatures(0, 0);
@@ -45,7 +45,8 @@ pub fn init(virtio_device: virtio.Device) !void {
 
 fn irqHandler(data: *anyopaque) void {
     const device: *Device = @ptrCast(@alignCast(data));
-    _ = device;
+
+    _ = device.queue.receive();
 }
 
 pub fn waitForRequest(_: *Device) void {
@@ -121,7 +122,7 @@ pub fn setScanout(device: *Device, scanout: u32, resource: Resource) !void {
     });
 }
 
-fn initFrameBuffer(device: *Device) !FrameBuffer {
+fn initFrameBuffer(device: *Device) !*FrameBuffer {
     const modes = try device.submit([16]virtio.gpu.Mode, Header, .{.type = .get_display_info});
 
     return try FrameBuffer.init(device, modes[0].rect.width, modes[0].rect.height);

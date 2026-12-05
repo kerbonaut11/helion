@@ -4,6 +4,7 @@ const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
+const FrameBuffer = kernel.video.FrameBuffer;
 const Node = @This();
 pub const OpenOptions = std.os.helion.OpenOptions;
 
@@ -29,6 +30,7 @@ const Resource = union(enum) {
     none,
     file: *File,
     dir: *Dir,
+    frame_buffer: *FrameBuffer,
 };
 
 path: []const u8,

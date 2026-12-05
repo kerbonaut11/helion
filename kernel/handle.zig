@@ -6,6 +6,7 @@ const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
+const FrameBuffer = kernel.video.FrameBuffer;
 const Node = kernel.Node;
 
 pub const Handle = union(enum) {
@@ -13,15 +14,13 @@ pub const Handle = union(enum) {
     node: *Node,
     file: File.Handle,
     dir: Dir.Handle,
+    frame_buffer: *FrameBuffer,
 
     fn checkNotFree(handle: Handle) ?Handle {
         return if (handle == .free) null else handle;
     }
 
-    pub const Id = enum(i32) {
-        nil = -1,
-        _,
-    };
+    pub const Id = std.os.helion.Handle;
 
     /// Creates user handle from node
     pub fn open(node: *Node, options: Node.OpenOptions) !Handle {
@@ -31,6 +30,7 @@ pub const Handle = union(enum) {
             .none => .{.node = node},
             .file => |file| .{.file = try file.open(options)},
             .dir => |dir| .{.dir = try dir.open(options)},
+            .frame_buffer => |fb| .{.frame_buffer = fb},
         };
     }
 
@@ -39,6 +39,7 @@ pub const Handle = union(enum) {
             .any => {},
             .file => if (node.resource != .file) return error.NotFile,
             .dir => if (node.resource != .dir) return error.NotDir,
+            .frame_buffer => if (node.resource != .frame_buffer) return error.InvalidParam,
         }
     }
 

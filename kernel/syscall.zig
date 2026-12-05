@@ -8,6 +8,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const Node = kernel.Node;
 const Handle = kernel.Handle;
+const FrameBuffer = kernel.video.FrameBuffer;
 const helion = std.os.helion;
 pub const Number = helion.syscall.Number;
 
@@ -23,11 +24,14 @@ pub fn do(num: Number, args: [6]usize) usize {
 
         .open => wrap(open, args),
 
+        .frame_buffer_init => wrap(frameBufferInit, args),
+        .frame_buffer_present => wrap(frameBufferPresent, args),
+
         _ => @panic("todo")
     };
 }
 
-const syscall_log_enabled = true;
+const syscall_log_enabled = false;
 
 // Trace system call paramters
 fn logSyscall(comptime fmt: []const u8, args: anytype) void {
@@ -91,6 +95,32 @@ fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion
     const node = try dir.open(path, options);
     const handle = try Handle.open(node, options);
     return current.handles.alloc(handle);
+}
+
+fn frameBufferInit(data_addr: VirtAddr) !void {
+    var data: helion.FrameBufferInitData = undefined;
+    try mem.user.copyFrom(helion.FrameBufferInfo, @ptrCast(&data), data_addr, 1);
+    const args = data.in;
+
+    const current = Thread.current();
+    const frame_buffer = try FrameBuffer.fromHandle(args.handle, current.handles); 
+
+    const addr = try frame_buffer.map(current.addr_space);
+
+    data = .{.out = .{
+        .height = frame_buffer.height,
+        .width = frame_buffer.width,
+        .stride = frame_buffer.stride,
+        .data = @ptrFromInt(addr),
+    }};
+
+    try mem.user.copyTo(helion.FrameBufferInfo, @ptrCast(&data), data_addr, 1);
+}
+
+fn frameBufferPresent(handle: Handle.Id) !void {
+    const current = Thread.current();
+    const frame_buffer = try FrameBuffer.fromHandle(handle, current.handles); 
+    try frame_buffer.present();
 }
 
 pub inline fn wrap(comptime f: anytype, params: [6]usize) usize {
