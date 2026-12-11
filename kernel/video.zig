@@ -1,12 +1,11 @@
+const std = @import("std");
 const kernel = @import("kernel");
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const Handle = kernel.Handle;
 const Node = kernel.Node;
 
-pub const Format = enum {
-    rgba8,
-};
+pub const Format = std.os.helion.FrameBuffer.Format;
 
 pub const FrameBuffer = struct {
     const PresentError = error{Io};

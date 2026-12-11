@@ -20,11 +20,22 @@ pub fn copyFrom(comptime T: type, dest: []T, addr: VirtAddr, len: usize) !void {
     return userMemcpyWrapper(@ptrCast(dest), @as([*]u8, @ptrFromInt(addr))[0..len*@sizeOf(T)]);
 }
 
+pub fn copySingleFrom(comptime T: type, addr: VirtAddr) !T {
+    var out: T = undefined;
+    try copyFrom(T, @ptrCast(&out), addr, 1);
+    return out;
+}
+
 pub fn copyTo(comptime T: type, src: []const T, addr: VirtAddr, len: usize) !void {
     try verifyInUserMemory(addr, len);
 
     return userMemcpyWrapper(@as([*]u8, @ptrFromInt(addr))[0..len*@sizeOf(T)], @ptrCast(src));
 }
+
+pub fn copySingleTo(comptime T: type, val: T, addr: VirtAddr) !void {
+    try copyTo(T, @ptrCast(&val), addr, 1);
+}
+
 
 fn userMemcpyWrapper(dest: []u8, src: []const u8) !void {
     if (dest.len != src.len) {

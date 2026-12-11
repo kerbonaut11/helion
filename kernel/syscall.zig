@@ -19,7 +19,6 @@ pub fn do(num: Number, args: [6]usize) usize {
         .mmap => wrap(mmap, args),
 
         .self_thread => wrap(selfThread, args),
-        .new_thread => unreachable,
         .yield => wrap(yield, args),
 
         .open => wrap(open, args),
@@ -98,23 +97,20 @@ fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion
 }
 
 fn frameBufferInit(data_addr: VirtAddr) !void {
-    var data: helion.FrameBufferInitData = undefined;
-    try mem.user.copyFrom(helion.FrameBufferInfo, @ptrCast(&data), data_addr, 1);
-    const args = data.in;
+    const args = try mem.user.copySingleFrom(helion.FrameBufferOptions, data_addr);
 
     const current = Thread.current();
     const frame_buffer = try FrameBuffer.fromHandle(args.handle, current.handles); 
 
     const addr = try frame_buffer.map(current.addr_space);
 
-    data = .{.out = .{
+    try mem.user.copySingleTo(helion.FrameBuffer, .{
         .height = frame_buffer.height,
         .width = frame_buffer.width,
         .stride = frame_buffer.stride,
+        .format = frame_buffer.format,
         .data = @ptrFromInt(addr),
-    }};
-
-    try mem.user.copyTo(helion.FrameBufferInfo, @ptrCast(&data), data_addr, 1);
+    }, data_addr);
 }
 
 fn frameBufferPresent(handle: Handle.Id) !void {

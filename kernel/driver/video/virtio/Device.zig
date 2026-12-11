@@ -1,6 +1,7 @@
 const std = @import("std");
 const log = std.log.scoped(.virtio_gpu);
 const kernel = @import("kernel");
+const Atomic = kernel.sync.Atomic;
 const trap = kernel.trap;
 const irq = kernel.trap.irq;
 const mem = kernel.mem;
@@ -49,8 +50,10 @@ fn irqHandler(data: *anyopaque) void {
     _ = device.queue.receive();
 }
 
-pub fn waitForRequest(_: *Device) void {
-    trap.waitForInterrupt();
+pub fn waitForRequest(device: *Device) void {
+    while (device.queue.free_descriptors.count() != device.queue.free_descriptors.capacity()) {
+        trap.waitForInterrupt();
+    }
 }
 
 fn PrepareRequestRet(comptime Response: type) type {
