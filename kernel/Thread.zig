@@ -9,6 +9,7 @@ const debug = kernel.debug;
 const paging = kernel.mem.paging;
 const mem = kernel.mem;
 const trap = kernel.trap;
+const irq = kernel.trap.irq;
 const riscv = kernel.riscv;
 const Cpu = kernel.Cpu;
 const Mutex = kernel.sync.Mutex;
@@ -24,6 +25,9 @@ pub const arch = switch (kernel.arch) {
 };
 
 pub const schedule = @import("Thread/schedule.zig");
+pub const start = @import("Thread/start.zig");
+
+pub const UserArgs = start.UserArgs;
 
 pub const WaitState = enum(u32) {
     ready,
@@ -33,6 +37,12 @@ pub const WaitState = enum(u32) {
 pub const Regs = arch.Regs;
 
 pub const Id = helion.ThreadId;
+
+pub const StartCtx = union(enum) {
+    user: UserArgs,
+    irq_handler: irq.HandlerStartCtx,
+    init,
+};
 
 id: Id,
 
@@ -69,14 +79,14 @@ active_time_stamp: schedule.TimeVal,
 /// Registers saved during context switch
 regs: Regs,
 
-pub const byId = schedule.threadById;
+start_ctx: StartCtx,
 
-pub const StartFunc = *const fn () callconv(.c) void;
+pub const byId = schedule.threadById;
 
 pub const InitOptions = struct {
     kernel_worker: bool,
     wait_state: WaitState = .ready,
-    func: StartFunc,
+    start_ctx: StartCtx,
     addr_space: ?*AddrSpace = null,
     handles: ?*Handle.List = null,
 };
@@ -102,6 +112,12 @@ pub fn init(options: InitOptions) !*Thread {
 
     const stack_top = try mem.allocKernelStack();
 
+    const func = switch (options.start_ctx) {
+        .user => &start.userStart,
+        .irq_handler => &irq.handlerStart,
+        .init => undefined,
+    };
+
     thread.* = .{
         .kernel_worker = options.kernel_worker,
         .id = try schedule.addThread(thread),
@@ -113,7 +129,9 @@ pub fn init(options: InitOptions) !*Thread {
         .handles = handles,
 
         .kernel_stack_top = stack_top,
-        .regs = .init(stack_top, options.func),
+        .regs = .init(stack_top, func),
+
+        .start_ctx = options.start_ctx,
     };
 
     return thread;
@@ -122,7 +140,7 @@ pub fn init(options: InitOptions) !*Thread {
 pub fn initInitThread() !*Thread {
     const thread = try Thread.init(.{
         .kernel_worker = false,
-        .func = undefined,
+        .start_ctx = .init,
     });
 
     thread.cpu = Cpu.current();
@@ -134,44 +152,6 @@ pub fn initInitThread() !*Thread {
 
 pub fn getInitExecutable() !*File {
     return Node.byPath("system/init").?.resource.file;
-}
-
-/// Run current thread
-pub fn runUser(file: *File) !noreturn {
-    const thread = Thread.current();
-    const elf = try Elf.init(file);
-
-    var regs = trap.Regs.init();
-    regs.setPc(elf.header.entry);
-    
-    {
-        thread.addr_space.lock.aquire();
-        defer thread.addr_space.lock.release();
-
-        try elf.load(thread.addr_space);
-
-        regs.sp = try thread.loadUserStack(elf);
-    }
-
-
-    trap.@"return"(&regs);
-}
-
-/// Returns top of stack
-fn loadUserStack(thread: *Thread, elf: Elf) !usize {
-    const addr = elf.maxAddr();
-    const size = mem.mib;
-
-    _ = try thread.addr_space.mmap(.{
-        .addr = addr,
-        .size = size,
-        .backing = .anonymous,
-        .flags = .{
-            .fixed = true,
-        },
-    });
-
-    return addr+size;
 }
 
 pub inline fn current() *Thread {

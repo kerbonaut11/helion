@@ -18,6 +18,7 @@ pub fn do(num: Number, args: [6]usize) usize {
 
         .mmap => wrap(mmap, args),
 
+        .spawn => wrap(spawn, args),
         .self_thread => wrap(selfThread, args),
         .yield => wrap(yield, args),
 
@@ -94,6 +95,26 @@ fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion
     const node = try dir.open(path, options);
     const handle = try Handle.open(node, options);
     return current.handles.alloc(handle);
+}
+
+fn spawn(args_addr: VirtAddr) !Thread.Id {
+    const options = try mem.user.copySingleFrom(helion.SpawnOptions, args_addr);
+
+    if (options.path_len >= options.path.len) return error.InvalidParam;
+    const path = options.path[0..options.path_len];
+
+    const open_exe_options = Node.OpenOptions{.type = .file};
+    const exe_node = try Node.open(Node.root, path, open_exe_options);
+    const file = if (exe_node.resource == .file) exe_node.resource.file else return error.NotFile;
+
+    const new = try Thread.init(.{
+        .kernel_worker = false,
+        .start_ctx = .{.user = .{
+            .file = file,
+        }}
+    });
+
+    return new.id;
 }
 
 fn frameBufferInit(data_addr: VirtAddr) !void {

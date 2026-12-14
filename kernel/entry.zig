@@ -85,5 +85,5 @@ fn tryInit() !noreturn {
 
     try device_tree.initDevices();
 
-    try Thread.runUser(try Thread.getInitExecutable());
+    try Thread.start.runUser(.{.file = try Thread.getInitExecutable()});
 }

@@ -111,6 +111,28 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
     return elf.getEmittedBin();
 }
 
+fn buildUserTest(b: *Build, config: Config) Build.LazyPath {
+    const module = b.addModule("test", .{
+        .root_source_file = b.path("init/test.zig"),
+        .target = config.getTarget(b),
+        .optimize = config.optimize,
+    });
+
+    const elf = b.addExecutable(.{
+        .name = "init",
+        .root_module = module,
+        .use_lld = true,
+        .use_llvm = true,
+        .linkage = .static,
+        .zig_lib_dir = b.path("zig/lib"),
+    });
+    elf.setLinkerScript(b.path("init/linker.ld"));
+
+    b.installArtifact(elf);
+
+    return elf.getEmittedBin();
+}
+
 fn buildFs(b: *Build, config: Config) Build.LazyPath {
     var mkfs = b.addSystemCommand(&.{"sh"});
     mkfs.addFileArg2(b.path("build/mkfs.sh"), .{});
@@ -120,6 +142,9 @@ fn buildFs(b: *Build, config: Config) Build.LazyPath {
 
     mkfs.addArg("-f");
     mkfs.addFileArg2(buildInit(b, config), .{.prefix = "system/init="});
+
+    mkfs.addArg("-f");
+    mkfs.addFileArg2(buildUserTest(b, config), .{.prefix = "system/test="});
 
     return result;
 }

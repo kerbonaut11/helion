@@ -84,7 +84,7 @@ var handlers: std.AutoHashMapUnmanaged(Id, Handler) = .empty;
 pub fn addHandler(options: Handler.Options) !void {
     const thread = try Thread.init(.{
         .kernel_worker = true,
-        .func = threadLoop,
+        .start_ctx = .{.irq_handler = .{.id = options.id}},
         .wait_state = .suspended,
     });
 
@@ -99,9 +99,15 @@ pub fn addHandler(options: Handler.Options) !void {
     try handlers.put(gpa, options.id, handler);
 }
 
+pub const HandlerStartCtx = struct {
+    id: Id,
+};
+
 /// Loop for IRQ handler thread
-fn threadLoop() callconv(.c) void {
-    const id, const handler = handlerByThread(Thread.current()).?;
+pub fn handlerStart() callconv(.c) noreturn {
+    const current = Thread.current();
+    const id = current.start_ctx.irq_handler.id;
+    const handler = handlers.get(id).?;
 
     while (true) {
         handler.late(handler.data);
@@ -111,11 +117,3 @@ fn threadLoop() callconv(.c) void {
         Thread.schedule.yield();
     }
 }
-
-fn handlerByThread(thread: *Thread) ?struct{Id, Handler} {
-    var iter = handlers.iterator();
-    while (iter.next()) |h| {
-        if (h.value_ptr.thread == thread) return .{h.key_ptr.*, h.value_ptr.*};
-    }
-    return null;
-} 

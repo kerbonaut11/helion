@@ -2,15 +2,16 @@ const std = @import("std");
 const helion = std.os.helion;
 
 export fn _start() noreturn {
-    const handle = helion.open(.nil, "/device/frame_buffer", .{.type = .frame_buffer}) catch unreachable;
-    const frame_buffer = helion.frameBufferInit(.{.handle = handle}) catch unreachable;
+    var spawn_args: helion.SpawnOptions = undefined;
+    const path = "/system/test";
+    @memcpy(spawn_args.path[0..path.len], path);
+    spawn_args.path_len = path.len;
 
-    for (0..255) |i| {
-        @memset(frame_buffer.data[0..frame_buffer.height*frame_buffer.stride], @truncate(i));
+    const t = helion.spawn(spawn_args) catch unreachable;
 
-        helion.frameBufferPresent(handle) catch {};
+    while (true) {
+        _ = t;
+        helion.syscall.do(void, .print_debug, .{"b", @as(usize, 1)});
     }
-
-    while (true) {}
 }
 
