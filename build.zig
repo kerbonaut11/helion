@@ -45,6 +45,21 @@ fn buildTool(b: *Build, name: []const u8, path: []const u8) *Build.Step.Compile 
 
     return exe;
 }
+
+var zig_helion: ?Build.LazyPath = null;
+
+fn getZigHelion(b: *Build) Build.LazyPath {
+    if (zig_helion) |x| return x;
+
+    var cmd = b.addSystemCommand(&.{"sh"});
+    cmd.addFileArg(b.path("build/build_zig.sh"));
+    zig_helion = cmd.addOutputFileArg("zig_helion");
+    cmd.addDirectoryArg2(b.path("zig/lib/"), .{});
+    cmd.addDirectoryArg2(b.path("zig/src/"), .{});
+
+    return zig_helion.?;
+}
+
 pub fn build(b: *Build) !void {
     const config = Config{
         .arch = .riscv64,
