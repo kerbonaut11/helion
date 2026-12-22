@@ -1,7 +1,9 @@
 const std = @import("std");
 const helion = std.os.helion;
 
-export fn _start() noreturn {
+const panic = std.debug.no_panic;
+
+pub fn _start() noreturn {
     var spawn_args: helion.SpawnOptions = undefined;
     const path = "/system/test";
     @memcpy(spawn_args.path[0..path.len], path);

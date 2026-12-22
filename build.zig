@@ -6,7 +6,7 @@ const Config = struct {
     arch: std.Target.Cpu.Arch,
     optimize: std.builtin.OptimizeMode,
 
-    pub fn getTarget(config: *const Config, b: *std.Build) std.Build.ResolvedTarget {
+    pub fn getTargetQuery(config: Config) std.Target.Query {
         const feature_sub = switch (config.arch) {
             .x86_64 => Target.x86.featureSet(&.{.sse, .mmx, .avx}),
             .riscv64 => Target.riscv.featureSet(&.{.f, .d, .q, .h}),
@@ -19,13 +19,17 @@ const Config = struct {
             else => unreachable,
         };
 
-        return b.resolveTargetQuery(.{
+        return .{
             .os_tag = .freestanding,
             .cpu_arch = config.arch,
             .cpu_model = .baseline,
             .cpu_features_add = feature_add,
             .cpu_features_sub  = feature_sub,
-        });
+        };
+    }
+
+    pub fn getTarget(config: Config, b: *Build) std.Build.ResolvedTarget {
+        return b.resolveTargetQuery(config.getTargetQuery());
     }
 };
 
@@ -44,20 +48,6 @@ fn buildTool(b: *Build, name: []const u8, path: []const u8) *Build.Step.Compile 
     b.installArtifact(exe);
 
     return exe;
-}
-
-var zig_helion: ?Build.LazyPath = null;
-
-fn getZigHelion(b: *Build) Build.LazyPath {
-    if (zig_helion) |x| return x;
-
-    var cmd = b.addSystemCommand(&.{"sh"});
-    cmd.addFileArg(b.path("build/build_zig.sh"));
-    zig_helion = cmd.addOutputFileArg("zig_helion");
-    cmd.addDirectoryArg2(b.path("zig/lib/"), .{});
-    cmd.addDirectoryArg2(b.path("zig/src/"), .{});
-
-    return zig_helion.?;
 }
 
 pub fn build(b: *Build) !void {
@@ -127,14 +117,17 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
 }
 
 fn buildUserTest(b: *Build, config: Config) Build.LazyPath {
-    const module = b.addModule("test", .{
+    var t = config.getTargetQuery();
+    t.os_tag = .other;
+
+    const module = b.addModule("user", .{
         .root_source_file = b.path("init/test.zig"),
-        .target = config.getTarget(b),
         .optimize = config.optimize,
+        .target = b.resolveTargetQuery(t),
     });
 
     const elf = b.addExecutable(.{
-        .name = "init",
+        .name = "user",
         .root_module = module,
         .use_lld = true,
         .use_llvm = true,
