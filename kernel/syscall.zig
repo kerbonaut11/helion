@@ -8,6 +8,7 @@ const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const Node = kernel.Node;
 const Handle = kernel.Handle;
+const Stream = kernel.Stream;
 const FrameBuffer = kernel.video.FrameBuffer;
 const helion = std.os.helion;
 pub const Number = helion.syscall.Number;
@@ -23,9 +24,12 @@ pub fn do(num: Number, args: [6]usize) usize {
         .yield => wrap(yield, args),
 
         .open => wrap(open, args),
+        .read => wrap(read, args),
+        .write => wrap(write, args),
 
         .frame_buffer_init => wrap(frameBufferInit, args),
         .frame_buffer_present => wrap(frameBufferPresent, args),
+
 
         _ => @panic("todo")
     };
@@ -39,21 +43,7 @@ fn logSyscall(comptime fmt: []const u8, args: anytype) void {
 }
 
 fn printDebug(addr: VirtAddr, len: usize) !void  {
-    var buf: [4096]u8 = undefined;
-    var current_addr = addr;
-    var len_left = len;
-
-    while (len_left != 0) {
-        const bytes_copied = @min(len_left, buf.len);
-        try mem.user.copyFrom(u8, buf[0..bytes_copied], current_addr, bytes_copied);
-
-        try debug.log_writer.writeAll(buf[0..bytes_copied]);
-
-        current_addr += bytes_copied;
-        len_left -= bytes_copied;
-    }
-
-    try debug.log_writer.flush();
+    _ = Stream.log.write(addr, len) catch {};
 }
 
 fn mmap(addr: usize, len: usize, flags: helion.MapFlags) !usize {
@@ -97,6 +87,24 @@ fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion
     return current.handles.alloc(handle);
 }
 
+fn read(handle_id: Handle.Id, addr: VirtAddr, len: usize) !usize {
+    return readWrite(handle_id, addr, len, false);
+}
+
+fn write(handle_id: Handle.Id, addr: VirtAddr, len: usize) !usize {
+    return readWrite(handle_id, addr, len, true);
+}
+
+fn readWrite(handle_id: Handle.Id, addr: VirtAddr, len: usize, is_write: bool) !usize {
+    const current = Thread.current();
+    const handle = current.handles.get(handle_id) orelse return error.InvalidParam;
+
+    return switch (handle) {
+        .stream => |s| if (is_write) s.write(addr, len) else s.read(addr, len),
+        else => error.InvalidParam,
+    };
+}
+
 fn spawn(args_addr: VirtAddr) !Thread.Id {
     const options = try mem.user.copySingleFrom(helion.SpawnOptions, args_addr);
 
@@ -111,6 +119,9 @@ fn spawn(args_addr: VirtAddr) !Thread.Id {
         .kernel_worker = false,
         .start_ctx = .{.user = .{
             .file = file,
+            .stdin = .nil,
+            .stdout = .nil,
+            .stderr = .nil,
         }}
     });
 

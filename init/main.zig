@@ -1,9 +1,8 @@
 const std = @import("std");
 const helion = std.os.helion;
 
-const panic = std.debug.no_panic;
-
-pub fn _start() noreturn {
+pub export fn _start() noreturn {
+    _ = helion.write(.stdout, "hello\n") catch {};
     var spawn_args: helion.SpawnOptions = undefined;
     const path = "/system/test";
     @memcpy(spawn_args.path[0..path.len], path);
@@ -13,7 +12,6 @@ pub fn _start() noreturn {
 
     while (true) {
         _ = t;
-        helion.syscall.do(void, .print_debug, .{"b", @as(usize, 1)});
     }
 }
 

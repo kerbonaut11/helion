@@ -3,12 +3,16 @@ const kernel = @import("kernel");
 const Thread = kernel.Thread;
 const File = kernel.fs.File;
 const Elf = kernel.Elf;
+const Handle = kernel.Handle;
 const trap = kernel.trap;
 const mem = kernel.mem;
 
 
 pub const UserArgs = struct {
     file: *File,
+    stdout: Handle,
+    stdin: Handle,
+    stderr: Handle,
 };
 
 pub fn userStart() callconv(.c) noreturn {
@@ -34,6 +38,10 @@ pub fn runUser(args: UserArgs) !noreturn {
 
         regs.sp = try loadUserStack(current, elf);
     }
+
+    try current.handles.set(.stdin, args.stdin);
+    try current.handles.set(.stdout, args.stdout);
+    try current.handles.set(.stderr, args.stderr);
 
 
     trap.@"return"(&regs);

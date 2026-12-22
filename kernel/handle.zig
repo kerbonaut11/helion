@@ -6,15 +6,18 @@ const RefCount = kernel.RefCount;
 const Mutex = kernel.sync.Mutex;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
+const Stream = kernel.Stream;
 const FrameBuffer = kernel.video.FrameBuffer;
 const Node = kernel.Node;
 
 pub const Handle = union(enum) {
     free,
+    nil,
     node: *Node,
     file: File.Handle,
     dir: Dir.Handle,
     frame_buffer: *FrameBuffer,
+    stream: *Stream,
 
     fn checkNotFree(handle: Handle) ?Handle {
         return if (handle == .free) null else handle;
@@ -31,6 +34,7 @@ pub const Handle = union(enum) {
             .file => |file| .{.file = try file.open(options)},
             .dir => |dir| .{.dir = try dir.open(options)},
             .frame_buffer => |fb| .{.frame_buffer = fb},
+            .stream => |s| .{.stream = s},
         };
     }
 
@@ -78,14 +82,17 @@ pub const Handle = union(enum) {
         }
 
         /// Returns old value or null if handle is out of bounds
-        pub fn set(list: *List, handle: Handle.Id, new: Handle) ?Handle {
+        pub fn set(list: *List, handle: Handle.Id, val: Handle) !void {
             list.lock.aquire();
             defer list.lock.release();
 
-            const ptr = list.getPtr(handle) orelse return null;
-            const prev = ptr.*;
-            ptr.* = new;
-            return checkNotFree(prev);
+            if (@backingInt(handle) < 0) return error.InvalidParam;
+            while (@backingInt(handle) >= list.array.items.len) {
+                try list.array.append(gpa, .free);
+            }
+
+            const ptr = list.getPtr(handle) orelse unreachable;
+            ptr.* = val;
         }
 
         pub fn alloc(list: *List, val: Handle) !Handle.Id {

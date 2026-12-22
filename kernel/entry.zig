@@ -6,6 +6,7 @@ const debug = kernel.debug;
 const device_tree = kernel.device_tree;
 const Cpu = kernel.Cpu;
 const BlockDevice = kernel.BlockDevice;
+const Stream = kernel.Stream;
 const Thread = kernel.Thread;
 const Node = kernel.Node;
 
@@ -85,5 +86,10 @@ fn tryInit() !noreturn {
 
     try device_tree.initDevices();
 
-    try Thread.start.runUser(.{.file = try Thread.getInitExecutable()});
+    try Thread.start.runUser(.{
+        .file = try Thread.getInitExecutable(),
+        .stdin = .{.stream = &Stream.log},
+        .stdout = .{.stream = &Stream.log},
+        .stderr = .{.stream = &Stream.log},
+    });
 }
