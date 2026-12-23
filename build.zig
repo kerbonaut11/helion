@@ -94,15 +94,18 @@ fn makeImage(b: *Build, kernel: Build.LazyPath) Build.LazyPath {
     return kernel;
 }
 
-fn buildInit(b: *Build, config: Config) Build.LazyPath {
-    const module = b.addModule("init", .{
-        .root_source_file = b.path("init/main.zig"),
+fn buildUser(b: *Build, config: Config, root: []const u8, name: []const u8) *Build.Step.Compile {
+    var t = config.getTargetQuery();
+    t.os_tag = .other;
+
+    const module = b.addModule(name, .{
+        .root_source_file = b.path(root),
         .target = config.getTarget(b),
         .optimize = config.optimize,
     });
 
     const elf = b.addExecutable(.{
-        .name = "init",
+        .name = name,
         .root_module = module,
         .use_lld = true,
         .use_llvm = true,
@@ -113,32 +116,16 @@ fn buildInit(b: *Build, config: Config) Build.LazyPath {
 
     b.installArtifact(elf);
 
-    return elf.getEmittedBin();
+    return elf;
+
+}
+
+fn buildInit(b: *Build, config: Config) Build.LazyPath {
+    return buildUser(b, config, "init/main.zig", "init").getEmittedBin();
 }
 
 fn buildUserTest(b: *Build, config: Config) Build.LazyPath {
-    var t = config.getTargetQuery();
-    t.os_tag = .other;
-
-    const module = b.addModule("user", .{
-        .root_source_file = b.path("init/test.zig"),
-        .optimize = config.optimize,
-        .target = b.resolveTargetQuery(t),
-    });
-
-    const elf = b.addExecutable(.{
-        .name = "user",
-        .root_module = module,
-        .use_lld = true,
-        .use_llvm = true,
-        .linkage = .static,
-        .zig_lib_dir = b.path("zig/lib"),
-    });
-    elf.setLinkerScript(b.path("init/linker.ld"));
-
-    b.installArtifact(elf);
-
-    return elf.getEmittedBin();
+    return buildUser(b, config, "init/test.zig", "user-test").getEmittedBin();
 }
 
 fn buildFs(b: *Build, config: Config) Build.LazyPath {

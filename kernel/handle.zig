@@ -68,8 +68,8 @@ pub const Handle = union(enum) {
         pub const releaseRef = RefCount.releaseRefFn(List);
 
         fn getPtr(list: *List, handle: Handle.Id) ?*Handle {
-            const raw_handle: i32 = @intFromEnum(handle);
-            if (raw_handle < 0 and raw_handle >= list.array.items.len) return null;
+            const raw_handle: i32 = @backingInt(handle);
+            if (raw_handle < 0 or raw_handle >= list.array.items.len) return null;
             return &list.array.items[@intCast(raw_handle)];
         }
 

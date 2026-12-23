@@ -88,10 +88,12 @@ fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion
 }
 
 fn read(handle_id: Handle.Id, addr: VirtAddr, len: usize) !usize {
+    logSyscall("read({}, {x}, {})", .{handle_id, addr, len});
     return readWrite(handle_id, addr, len, false);
 }
 
 fn write(handle_id: Handle.Id, addr: VirtAddr, len: usize) !usize {
+    logSyscall("write({}, {x}, {})", .{handle_id, addr, len});
     return readWrite(handle_id, addr, len, true);
 }
 
@@ -106,6 +108,8 @@ fn readWrite(handle_id: Handle.Id, addr: VirtAddr, len: usize, is_write: bool) !
 }
 
 fn spawn(args_addr: VirtAddr) !Thread.Id {
+    logSyscall("spawn(...)", .{});
+    const current = Thread.current();
     const options = try mem.user.copySingleFrom(helion.SpawnOptions, args_addr);
 
     if (options.path_len >= options.path.len) return error.InvalidParam;
@@ -119,9 +123,9 @@ fn spawn(args_addr: VirtAddr) !Thread.Id {
         .kernel_worker = false,
         .start_ctx = .{.user = .{
             .file = file,
-            .stdin = .nil,
-            .stdout = .nil,
-            .stderr = .nil,
+            .stdin  = current.handles.get(options.stdin)  orelse return error.InvalidParam,
+            .stdout = current.handles.get(options.stdout) orelse return error.InvalidParam,
+            .stderr = current.handles.get(options.stderr) orelse return error.InvalidParam,
         }}
     });
 
