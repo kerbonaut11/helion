@@ -104,9 +104,8 @@ pub const HandlerStartCtx = struct {
 };
 
 /// Loop for IRQ handler thread
-pub fn handlerStart() callconv(.c) noreturn {
-    const current = Thread.current();
-    const id = current.start_ctx.irq_handler.id;
+pub fn handlerStart(ctx: HandlerStartCtx) noreturn {
+    const id = ctx.id;
     const handler = handlers.get(id).?;
 
     while (true) {

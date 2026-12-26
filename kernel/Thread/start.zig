@@ -5,8 +5,8 @@ const File = kernel.fs.File;
 const Elf = kernel.Elf;
 const Handle = kernel.Handle;
 const trap = kernel.trap;
+const irq = kernel.trap.irq;
 const mem = kernel.mem;
-
 
 pub const UserArgs = struct {
     file: *File,
@@ -15,11 +15,18 @@ pub const UserArgs = struct {
     stderr: Handle,
 };
 
-pub fn userStart() callconv(.c) noreturn {
+pub fn start() callconv(.c) noreturn {
     const current = Thread.current();
-    runUser(current.start_ctx.user) catch |err| {
-        std.debug.panic("thread start: {}", .{err});
-    };
+
+    switch (current.start_ctx) {
+        .user => |ctx| {
+            runUser(ctx) catch |err| {
+                std.debug.panic("thread start: {}", .{err});
+            };
+        },
+        .irq_handler => |ctx| irq.handlerStart(ctx),
+        .init => unreachable,
+    }
 }
 
 /// Run current thread

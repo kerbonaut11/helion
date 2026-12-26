@@ -112,12 +112,6 @@ pub fn init(options: InitOptions) !*Thread {
 
     const stack_top = try mem.allocKernelStack();
 
-    const func = switch (options.start_ctx) {
-        .user => &start.userStart,
-        .irq_handler => &irq.handlerStart,
-        .init => undefined,
-    };
-
     thread.* = .{
         .kernel_worker = options.kernel_worker,
         .id = try schedule.addThread(thread),
@@ -129,7 +123,7 @@ pub fn init(options: InitOptions) !*Thread {
         .handles = handles,
 
         .kernel_stack_top = stack_top,
-        .regs = .init(stack_top, func),
+        .regs = .init(stack_top, start.start),
 
         .start_ctx = options.start_ctx,
     };
