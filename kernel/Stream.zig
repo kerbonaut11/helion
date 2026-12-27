@@ -15,7 +15,7 @@ const Vtable = struct {
 
 vtable: *const Vtable,
 
-pub fn upcast(comptime T: type, stream: *Stream) *T {
+pub fn upcast(stream: *Stream, comptime T: type) *T {
     return @fieldParentPtr("stream", stream);
 }
 

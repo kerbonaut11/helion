@@ -7,6 +7,7 @@ const Mutex = kernel.sync.Mutex;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
 const Stream = kernel.Stream;
+const Channel = kernel.Channel;
 const FrameBuffer = kernel.video.FrameBuffer;
 const Node = kernel.Node;
 
@@ -18,6 +19,7 @@ pub const Handle = union(enum) {
     dir: Dir.Handle,
     frame_buffer: *FrameBuffer,
     stream: *Stream,
+    channel: *Channel,
 
     fn checkNotFree(handle: Handle) ?Handle {
         return if (handle == .free) null else handle;
@@ -35,6 +37,7 @@ pub const Handle = union(enum) {
             .dir => |dir| .{.dir = try dir.open(options)},
             .frame_buffer => |fb| .{.frame_buffer = fb},
             .stream => |s| .{.stream = s},
+            .channel => |c| .{.stream = try c.connect()},
         };
     }
 

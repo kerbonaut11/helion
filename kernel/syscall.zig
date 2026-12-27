@@ -9,6 +9,7 @@ const AddrSpace = kernel.mem.AddrSpace;
 const Node = kernel.Node;
 const Handle = kernel.Handle;
 const Stream = kernel.Stream;
+const Channel = kernel.Channel;
 const FrameBuffer = kernel.video.FrameBuffer;
 const helion = std.os.helion;
 pub const Number = helion.syscall.Number;
@@ -31,7 +32,10 @@ pub fn do(num: Number, args: [6]usize) usize {
         .frame_buffer_present => wrap(frameBufferPresent, args),
 
 
-        _ => @panic("todo")
+        .channel_init => wrap(channelInit, args),
+        .channel_listen => wrap(channelListen, args),
+
+        _ => @panic("todo: invalid syscall")
     };
 }
 
@@ -71,16 +75,13 @@ fn yield() !void {
 }
 
 fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion.OpenOptions) !Handle.Id {
-    var path_buf: [Node.path_max_size]u8 = undefined;
-
     const current = Thread.current();
 
-    if (path_len > Node.path_max_size) return error.InvalidParam;
-    const path = path_buf[0..path_len];
-    try mem.user.copyFrom(u8, path, path_addr, path_len);
+    var path_buf: [Node.path_max_size]u8 = undefined;
+    const path = try Node.copyPathFromUser(&path_buf, path_addr, path_len);
 
     _ = dir_hande;
-    const dir =  if (path[0] == '/') Node.root else @panic("todo");
+    const dir =  if (path[0] == '/') Node.root else @panic("todo: relative path");
 
     const node = try dir.open(path, options);
     const handle = try Handle.open(node, options);
@@ -130,6 +131,26 @@ fn spawn(args_addr: VirtAddr) !Thread.Id {
     });
 
     return new.id;
+}
+
+fn channelInit(path_addr: VirtAddr, path_len: usize) !Handle.Id {
+    const current = Thread.current();
+
+    var path_buf: [Node.path_max_size]u8 = undefined;
+    const path = try Node.copyPathFromUser(&path_buf, path_addr, path_len);
+
+    const channel = try Channel.init(path);
+
+    return try current.handles.alloc(.{.channel = channel});
+}
+
+fn channelListen(handle: Handle.Id) !Handle.Id {
+    const current = Thread.current();
+
+    const channel = try Channel.fromHandle(handle);
+    const connection = try channel.listen();
+
+    return current.handles.alloc(.{.stream = connection});
 }
 
 fn frameBufferInit(data_addr: VirtAddr) !void {

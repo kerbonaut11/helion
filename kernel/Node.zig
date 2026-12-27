@@ -1,10 +1,12 @@
 const std = @import("std");
 const kernel = @import("kernel");
+const mem = kernel.mem;
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const File = kernel.fs.File;
 const Dir = kernel.fs.Dir;
 const Stream = kernel.Stream;
+const Channel = kernel.Channel;
 const FrameBuffer = kernel.video.FrameBuffer;
 const Node = @This();
 pub const OpenOptions = std.os.helion.OpenOptions;
@@ -27,12 +29,20 @@ pub fn pathLast(path: []const u8) ?struct{[]const u8, []const u8} {
     return .{trimed[split_idx+1..], trimed[0..split_idx]};
 }
 
+pub fn copyPathFromUser(buf: *[path_max_size]u8, addr: usize, len: usize) ![]const u8 {
+    if (len > Node.path_max_size) return error.InvalidParam;
+    const path = buf[0..len];
+    try mem.user.copyFrom(u8, path, addr, len);
+    return path;
+}
+
 const Resource = union(enum) {
     none,
     file: *File,
     dir: *Dir,
     frame_buffer: *FrameBuffer,
     stream: *Stream,
+    channel: *Channel,
 };
 
 path: []const u8,

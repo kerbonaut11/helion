@@ -20,6 +20,7 @@ pub const device_tree = @import("device_tree.zig");
 pub const trap = @import("trap.zig");
 pub const Thread = @import("Thread.zig");
 pub const Stream = @import("Stream.zig");
+pub const Channel = @import("Channel.zig");
 pub const BlockDevice = @import("BlockDevice.zig");
 pub const syscall = @import("syscall.zig");
 pub const Cpu = @import("Cpu.zig");
