@@ -16,13 +16,11 @@ listening: ?struct {
     thread: *Thread,
     connection: *Connection,
 } = null,
-node: *Node,
 
 
-pub fn init(path: []const u8) !*Channel {
+pub fn init() !*Channel {
     const channel = try gpa.create(Channel);
-    channel.* = .{.node = undefined};
-    channel.node = try Node.addAbsolute(path, .{.channel = channel});
+    channel.* = .{};
     return channel;
 }
 
@@ -32,6 +30,14 @@ pub fn fromHandle(id: Handle.Id) !*Channel {
         .channel => |c| c,
         else => error.InvalidParam,
     };
+}
+
+pub fn open(channel: *Channel, state: Node.OpenState) !Handle {
+    if (state.was_created) {
+        return .{.channel = channel};
+    } else {
+        return .{.stream = try channel.connect()};
+    }
 }
 
 pub fn listen(channel: *Channel) !*Stream {

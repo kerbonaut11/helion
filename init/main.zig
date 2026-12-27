@@ -2,7 +2,11 @@ const std = @import("std");
 const helion = std.os.helion;
 
 pub export fn _start() noreturn {
-    _ = helion.write(.stdout, "hello\n") catch {};
+    const fb = helion.frameBufferOpen(.nil, "/device/frame_buffer") catch unreachable;
+
+    @memset(fb.data[0..1000], 0xff);
+    helion.frameBufferPresent(fb.handle) catch unreachable;
+
 
     var spawn_args: helion.SpawnOptions = .{};
     spawn_args.setPath("/system/test");
@@ -10,7 +14,7 @@ pub export fn _start() noreturn {
     const t = helion.spawn(spawn_args) catch unreachable;
     _ = t;
 
-    const chan = helion.channelInit("test") catch unreachable;
+    const chan = helion.open(.nil, "/test", .{.type = .channel, .create = true}) catch unreachable;
     const con = helion.channelListen(chan) catch unreachable;
 
     var buf: [100]u8 = undefined;

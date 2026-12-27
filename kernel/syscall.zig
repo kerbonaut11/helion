@@ -28,11 +28,7 @@ pub fn do(num: Number, args: [6]usize) usize {
         .read => wrap(read, args),
         .write => wrap(write, args),
 
-        .frame_buffer_init => wrap(frameBufferInit, args),
         .frame_buffer_present => wrap(frameBufferPresent, args),
-
-
-        .channel_init => wrap(channelInit, args),
         .channel_listen => wrap(channelListen, args),
 
         _ => @panic("todo: invalid syscall")
@@ -74,17 +70,21 @@ fn yield() !void {
     Thread.schedule.yield();
 }
 
-fn open(dir_hande: Handle.Id, path_addr: usize, path_len: usize, options: helion.OpenOptions) !Handle.Id {
+fn open(dir_handle: Handle.Id, path_addr: usize, path_len: usize, options: helion.OpenOptions, resource_args: VirtAddr) !Handle.Id {
+    logSyscall("open({f}, {x}, {}, ...)", .{dir_handle, path_addr, path_len});
     const current = Thread.current();
 
     var path_buf: [Node.path_max_size]u8 = undefined;
-    const path = try Node.copyPathFromUser(&path_buf, path_addr, path_len);
+    var state = Node.OpenState {
+        .path_left = try Node.copyPathFromUser(&path_buf, path_addr, path_len),
+        .options = options,
+        .resource_args = resource_args,
+    };
 
-    _ = dir_hande;
-    const dir =  if (path[0] == '/') Node.root else @panic("todo: relative path");
+    const dir =  if (state.path_left[0] == '/') Node.root else @panic("todo: relative path");
 
-    const node = try dir.open(path, options);
-    const handle = try Handle.open(node, options);
+    const node = try dir.open(&state);
+    const handle = try Handle.open(node, state);
     return current.handles.alloc(handle);
 }
 
@@ -116,8 +116,12 @@ fn spawn(args_addr: VirtAddr) !Thread.Id {
     if (options.path_len >= options.path.len) return error.InvalidParam;
     const path = options.path[0..options.path_len];
 
-    const open_exe_options = Node.OpenOptions{.type = .file};
-    const exe_node = try Node.open(Node.root, path, open_exe_options);
+    var open_state = Node.OpenState{
+        .path_left = path,
+        .options = .{.type = .file},
+        .resource_args = 0,
+    };
+    const exe_node = try Node.open(Node.root, &open_state);
     const file = if (exe_node.resource == .file) exe_node.resource.file else return error.NotFile;
 
     const new = try Thread.init(.{
@@ -133,17 +137,6 @@ fn spawn(args_addr: VirtAddr) !Thread.Id {
     return new.id;
 }
 
-fn channelInit(path_addr: VirtAddr, path_len: usize) !Handle.Id {
-    const current = Thread.current();
-
-    var path_buf: [Node.path_max_size]u8 = undefined;
-    const path = try Node.copyPathFromUser(&path_buf, path_addr, path_len);
-
-    const channel = try Channel.init(path);
-
-    return try current.handles.alloc(.{.channel = channel});
-}
-
 fn channelListen(handle: Handle.Id) !Handle.Id {
     const current = Thread.current();
 
@@ -151,23 +144,6 @@ fn channelListen(handle: Handle.Id) !Handle.Id {
     const connection = try channel.listen();
 
     return current.handles.alloc(.{.stream = connection});
-}
-
-fn frameBufferInit(data_addr: VirtAddr) !void {
-    const args = try mem.user.copySingleFrom(helion.FrameBufferOptions, data_addr);
-
-    const current = Thread.current();
-    const frame_buffer = try FrameBuffer.fromHandle(args.handle, current.handles); 
-
-    const addr = try frame_buffer.map(current.addr_space);
-
-    try mem.user.copySingleTo(helion.FrameBuffer, .{
-        .height = frame_buffer.height,
-        .width = frame_buffer.width,
-        .stride = frame_buffer.stride,
-        .format = frame_buffer.format,
-        .data = @ptrFromInt(addr),
-    }, data_addr);
 }
 
 fn frameBufferPresent(handle: Handle.Id) !void {

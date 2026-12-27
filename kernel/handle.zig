@@ -28,16 +28,16 @@ pub const Handle = union(enum) {
     pub const Id = std.os.helion.Handle;
 
     /// Creates user handle from node
-    pub fn open(node: *Node, options: Node.OpenOptions) !Handle {
-        _ = try checkType(node, options);
+    pub fn open(node: *Node, state: Node.OpenState) !Handle {
+        _ = try checkType(node, state.options);
 
         return switch (node.resource) {
             .none => .{.node = node},
-            .file => |file| .{.file = try file.open(options)},
-            .dir => |dir| .{.dir = try dir.open(options)},
-            .frame_buffer => |fb| .{.frame_buffer = fb},
+            .file => |file| .{.file = try file.open(state.options)},
+            .dir => |dir| .{.dir = try dir.open(state.options)},
+            .frame_buffer => |fb| .{.frame_buffer = try fb.open(state)},
             .stream => |s| .{.stream = s},
-            .channel => |c| .{.stream = try c.connect()},
+            .channel => |c| try c.open(state),
         };
     }
 
@@ -47,6 +47,7 @@ pub const Handle = union(enum) {
             .file => if (node.resource != .file) return error.NotFile,
             .dir => if (node.resource != .dir) return error.NotDir,
             .frame_buffer => if (node.resource != .frame_buffer) return error.InvalidParam,
+            .channel => if (node.resource != .channel) return error.InvalidParam,
         }
     }
 

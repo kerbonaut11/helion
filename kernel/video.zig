@@ -3,7 +3,9 @@ const kernel = @import("kernel");
 const VirtAddr = kernel.mem.VirtAddr;
 const AddrSpace = kernel.mem.AddrSpace;
 const Handle = kernel.Handle;
+const Thread = kernel.Thread;
 const Node = kernel.Node;
+const helion = std.os.helion;
 
 pub const Format = std.os.helion.FrameBuffer.Format;
 
@@ -43,6 +45,20 @@ pub const FrameBuffer = struct {
             .frame_buffer => |fb| return fb,
             else => return error.InvalidParam,
         }
+    }
+
+    pub fn open(frame_buffer: *FrameBuffer, open_state: Node.OpenState) !*FrameBuffer {
+        const addr = try frame_buffer.map(Thread.current().addr_space);
+
+        try open_state.retResourceInfo(helion.FrameBuffer, .{
+            .height = frame_buffer.height,
+            .width = frame_buffer.width,
+            .stride = frame_buffer.stride,
+            .format = frame_buffer.format,
+            .data = @ptrFromInt(addr),
+        });
+
+        return frame_buffer;
     }
 };
 

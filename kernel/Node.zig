@@ -1,6 +1,7 @@
 const std = @import("std");
 const kernel = @import("kernel");
 const mem = kernel.mem;
+const VirtAddr = kernel.mem.VirtAddr;
 const gpa = kernel.gpa;
 const RefCount = kernel.RefCount;
 const File = kernel.fs.File;
@@ -36,7 +37,7 @@ pub fn copyPathFromUser(buf: *[path_max_size]u8, addr: usize, len: usize) ![]con
     return path;
 }
 
-const Resource = union(enum) {
+pub const Resource = union(enum) {
     none,
     file: *File,
     dir: *Dir,
@@ -114,17 +115,55 @@ pub fn byPath(path: []const u8) ?*Node {
     }
 }
 
-/// Open for user
-pub fn open(node: *Node, path: []const u8, options: OpenOptions) !*Node {
-    const segment, const path_rest = pathFirst(path) orelse return node;
+pub const OpenState = struct {
+    path_left: []const u8,
+    options: OpenOptions,
+    resource_args: VirtAddr,
+    was_created: bool = false,
 
-    if (std.mem.eql(u8, segment, ".")) return node.open(path_rest, options);
-    if (std.mem.eql(u8, segment, "..")) return node.parent.open(path_rest, options);
+    /// Create new entry if none found
+    fn doCreate(state: OpenState) bool {
+        return state.path_left.len == 0 and state.options.create;
+    }
+
+    fn nextSegment(state: *OpenState) ?[]const u8 {
+        const segment, state.path_left = pathFirst(state.path_left) orelse return null;
+        return segment;
+    }
+
+    pub inline fn getResourceArgs(open_state: OpenState, comptime T: type) !T {
+        return try mem.user.copySingleFrom(T, open_state.resource_args);
+    }
+
+    pub inline fn retResourceInfo(open_state: OpenState, comptime T: type, val: T) !void {
+        return try mem.user.copySingleTo(T, val, open_state.resource_args);
+    }
+};
+
+/// Open for user
+pub fn open(node: *Node, state: *OpenState) !*Node {
+    const segment = state.nextSegment() orelse return node;
+
+    if (std.mem.eql(u8, segment, ".")) return node.open(state);
+    if (std.mem.eql(u8, segment, "..")) return node.parent.open(state);
 
     // TODO check for creation
-    const child = node.getChild(segment) orelse return error.EntryNotFound;
+    const child = node.getChild(segment) orelse {
+        if (!state.doCreate()) return error.EntryNotFound;
+        state.was_created = true;
 
-    return child.open(path_rest, options);
+        return try node.addChild(segment, try createResource(state));
+    };
+
+    return child.open(state);
+}
+
+fn createResource(state: *OpenState) !Resource {
+    return switch (state.options.type) {
+        .any, .frame_buffer => return error.InvalidParam,
+        .file, .dir => @panic("todo: create file"),
+        .channel => .{.channel = try Channel.init()}
+    };
 }
 
 pub fn getChild(parent: *Node, name: []const u8) ?*Node {
